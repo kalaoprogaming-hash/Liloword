@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://kwocfntnpsambrdakjpi.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Liloword · échange les lettres, trouve les mots</title>
+<meta name="description" content="Liloword : échange deux lettres voisines pour former des mots français, des prénoms ou des noms. Combos, lettres spéciales, mot diamant et classements.">
+<meta name="theme-color" content="#1d1140">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Liloword">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css?v=def5800c70">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z" fill="currentColor"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0110 0v2" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="5" y="10" width="14" height="10" rx="2.5" fill="currentColor"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 01-10 0zM7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4M12 13v4M8 20h8M9.5 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M4 21a8 8 0 0116 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M9.3 9.4a2.8 2.8 0 015.4 1c0 1.9-2.7 2.2-2.7 4M12 17.6v.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0012 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-diamond" viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 12L2 9z" fill="currentColor"/><path d="M2 9h20M9 3l3 18M15 3l-3 18M6 3l3 6M18 3l-3 6" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6z" fill="currentColor"/></symbol>
+  <symbol id="i-bomb" viewBox="0 0 24 24"><circle cx="11" cy="14" r="7" fill="currentColor"/><path d="M15 8l2.5-2.5M18 3v2M21 6h-2M20 3.8l-1.3 1.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-words" viewBox="0 0 24 24"><rect x="2.5" y="6" width="8" height="8" rx="2" fill="currentColor"/><rect x="13.5" y="10" width="8" height="8" rx="2" fill="currentColor" opacity=".7"/></symbol>
+  <symbol id="i-score" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-long" viewBox="0 0 24 24"><rect x="1.5" y="8" width="6" height="8" rx="1.6" fill="currentColor"/><rect x="9" y="8" width="6" height="8" rx="1.6" fill="currentColor"/><rect x="16.5" y="8" width="6" height="8" rx="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-gold" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/><path d="M12 6.5l1.7 3.4 3.8.6-2.7 2.6.6 3.8L12 15.1l-3.4 1.8.6-3.8-2.7-2.6 3.8-.6z" fill="rgba(255,255,255,.75)"/></symbol>
+  <symbol id="i-google" viewBox="0 0 24 24"><path d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 01-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#4285F4"/><path d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0012 22z" fill="#34A853"/><path d="M6.4 14a6 6 0 010-3.9V7.5H3.1a10 10 0 000 9z" fill="#FBBC05"/><path d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 003.1 7.5l3.3 2.6C7.2 7.7 9.4 5.9 12 5.9z" fill="#EA4335"/></symbol>
+  <symbol id="i-facebook" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#1877F2"/><path d="M13.4 21.9v-7h2.3l.4-2.8h-2.7v-1.8c0-.8.2-1.4 1.4-1.4h1.4V6.4c-.3 0-1.1-.1-2.1-.1-2.1 0-3.5 1.3-3.5 3.6v2.2H8.3v2.8h2.3v7z" fill="#fff"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4L3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</svg>
+
+<!-- ============ chargement ============ -->
+<section class="screen load" id="s-load">
+  <div class="logo-big" aria-hidden="true"><span class="lt v">L</span><span class="lt c">I</span><span class="lt v">L</span><span class="lt c">O</span></div>
+  <h1 class="brand">Liloword</h1>
+  <p class="load-msg" id="loadMsg">Chargement du dictionnaire…</p>
+  <div class="load-bar"><i id="loadBar"></i></div>
+</section>
+
+<!-- ============ carte des niveaux ============ -->
+<section class="screen map" id="s-carte" hidden>
+  <header class="topbar">
+    <div class="brandline"><span class="mini-tile">L</span><b>Liloword</b></div>
+    <div class="top-actions">
+      <button class="chip" type="button" id="starsChip" aria-label="Étoiles gagnées"><svg class="i"><use href="#i-star"/></svg><span id="starsTotal">0</span></button>
+      <button class="icon-btn" type="button" data-go="classement" aria-label="Classement"><svg class="i"><use href="#i-trophy"/></svg></button>
+      <button class="icon-btn" type="button" data-go="profil" aria-label="Mon profil" id="profileBtn"><svg class="i"><use href="#i-user"/></svg></button>
+    </div>
+  </header>
+  <div class="path-wrap" id="pathWrap"><ol class="path" id="path"></ol></div>
+  <footer class="map-foot">
+    <button class="btn ghost sm" type="button" data-go="aide"><svg class="i"><use href="#i-help"/></svg>Comment jouer</button>
+    <button class="btn primary" type="button" id="playNext"><svg class="i"><use href="#i-play"/></svg><span id="playNextT">Jouer</span></button>
+  </footer>
+</section>
+
+<!-- ============ partie ============ -->
+<section class="screen game" id="s-jeu" hidden>
+  <header class="topbar">
+    <button class="icon-btn" type="button" id="quitBtn" aria-label="Revenir à la carte"><svg class="i"><use href="#i-back"/></svg></button>
+    <h2 class="lvl-title" id="lvlTitle">Niveau 1</h2>
+    <button class="icon-btn" type="button" id="soundBtn" aria-label="Son"><svg class="i"><use href="#i-sound"/></svg></button>
+  </header>
+  <div class="hud">
+    <div class="hud-goal" id="hudGoal"><svg class="i"><use href="#i-words"/></svg><div><small id="goalLbl">Objectif</small><b id="goalVal">0 / 0</b></div></div>
+    <div class="hud-moves"><b id="movesVal">0</b><small>coups</small></div>
+    <div class="hud-score"><small>Score</small><b id="scoreVal">0</b><div class="sbar" aria-hidden="true"><i id="sbarFill"></i><span class="sk k1"></span><span class="sk k2"></span><span class="sk k3"></span></div></div>
+  </div>
+  <div class="diamond" id="diamond">
+    <span class="d-lbl"><svg class="i"><use href="#i-diamond"/></svg>Mot diamant</span>
+    <div class="d-slots" id="dSlots"></div>
+    <button class="btn gold sm" type="button" id="guessBtn">Deviner</button>
+  </div>
+  <div class="board-wrap" id="boardWrap">
+    <div class="board" id="board" role="grid" aria-label="Grille de lettres"></div>
+    <div class="fx" id="fx" aria-live="polite"></div>
+  </div>
+  <footer class="game-foot">
+    <p class="tip" id="tip">Échange deux lettres voisines pour écrire un mot de 4 lettres ou plus.</p>
+    <button class="btn ghost sm" type="button" id="hintBtn"><svg class="i"><use href="#i-bulb"/></svg>Indice <span id="hintN">3</span></button>
+  </footer>
+</section>
+
+<!-- ============ classement ============ -->
+<section class="screen sub" id="s-classement" hidden>
+  <header class="topbar"><button class="icon-btn" type="button" data-go="carte" aria-label="Retour"><svg class="i"><use href="#i-back"/></svg></button><h2>Classement</h2><span class="sp"></span></header>
+  <div class="wrap">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" class="on" data-rk="0" id="rkAll">Général</button>
+      <button type="button" role="tab" data-rk="1" id="rkLvl">Niveau 1</button>
+    </div>
+    <div class="lvl-pick" id="lvlPick" hidden><button class="icon-btn sm" type="button" id="rkPrev" aria-label="Niveau précédent"><svg class="i"><use href="#i-back"/></svg></button><b id="rkLvlT">Niveau 1</b><button class="icon-btn sm flip" type="button" id="rkNext" aria-label="Niveau suivant"><svg class="i"><use href="#i-back"/></svg></button></div>
+    <div class="card"><ol class="ranks" id="ranks"></ol><p class="muted center" id="ranksMsg"></p></div>
+    <div class="card me-rank" id="meRank" hidden></div>
+  </div>
+</section>
+
+<!-- ============ profil ============ -->
+<section class="screen sub" id="s-profil" hidden>
+  <header class="topbar"><button class="icon-btn" type="button" data-go="carte" aria-label="Retour"><svg class="i"><use href="#i-back"/></svg></button><h2>Mon profil</h2><span class="sp"></span></header>
+  <div class="wrap">
+    <div class="card" id="accountBox"></div>
+    <div class="card">
+      <h3>Réglages</h3>
+      <label class="switch"><input type="checkbox" id="optSound"><span>Sons</span></label>
+      <label class="switch"><input type="checkbox" id="optVibe"><span>Vibrations</span></label>
+      <div class="btns" id="installBox" hidden><button class="btn ghost sm" type="button" id="installBtn">Installer l’app sur ce téléphone</button></div>
+    </div>
+    <div class="card">
+      <h3>Ma progression</h3>
+      <p id="progressTxt" class="muted"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ aide ============ -->
+<section class="screen sub" id="s-aide" hidden>
+  <header class="topbar"><button class="icon-btn" type="button" data-go="carte" aria-label="Retour"><svg class="i"><use href="#i-back"/></svg></button><h2>Comment jouer</h2><span class="sp"></span></header>
+  <div class="wrap help">
+    <div class="card">
+      <h3>Le principe</h3>
+      <p>Échange deux lettres <b>voisines</b> (glisse le doigt, ou touche une lettre puis sa voisine). Si l’échange forme un mot de <b>4 lettres ou plus</b>, en ligne (de gauche à droite) ou en colonne (de haut en bas), le mot disparaît, les lettres tombent et de nouvelles arrivent. Sinon, rien ne bouge et le coup n’est pas compté.</p>
+      <p>Tous les mots français comptent, conjugaisons et pluriels compris, et aussi les <b>prénoms</b>, les <b>noms de famille</b>, les pays et les villes. Les accents ne comptent pas : ECOLE vaut école.</p>
+    </div>
+    <div class="card">
+      <h3>Combos et lettres spéciales</h3>
+      <ul class="rules">
+        <li><span class="rt v">C</span><span>Quand les lettres qui tombent forment un mot toutes seules, c’est un <b>combo</b> : les points augmentent et une lettre du mot diamant se dévoile.</span></li>
+        <li><span class="rt c sp1"><svg class="i"><use href="#i-bolt"/></svg></span><span>Un mot de <b>6 lettres</b> laisse une lettre <b>éclair</b> : prise dans un mot, elle vide toute sa ligne et toute sa colonne.</span></li>
+        <li><span class="rt c sp2"><svg class="i"><use href="#i-bomb"/></svg></span><span>Un mot de <b>7 lettres ou plus</b> laisse une <b>bombe</b> : prise dans un mot, elle vide les 8 cases autour d’elle.</span></li>
+        <li><span class="rt v gold">O</span><span>Les <b>lettres d’or</b> doivent être utilisées dans des mots quand le niveau le demande.</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Le mot diamant</h3>
+      <p>Chaque niveau cache un mot diamant. Sa première lettre est visible ; chaque combo en dévoile une autre. Trouve-le pour gagner <b>3 coups</b> et des points (plus il reste de lettres cachées, plus ça rapporte). Une mauvaise réponse coûte 1 coup.</p>
+    </div>
+    <div class="card">
+      <h3>Niveaux, étoiles et classement</h3>
+      <p>Chaque niveau a un objectif et un nombre de coups. Réussis-le pour gagner 1 étoile, et vise un meilleur score pour 2 ou 3 étoiles : chaque coup restant rapporte 50 points. Aucune partie n’est identique : la grille change à chaque essai.</p>
+      <p>Connecte-toi pour apparaître au classement et retrouver ta progression sur un autre téléphone. Le serveur rejoue chaque partie classée pour vérifier le score.</p>
+    </div>
+    <div class="card">
+      <h3>À propos</h3>
+      <p class="muted small">Mots : liste « an-array-of-french-words » (MIT, d’après la liste Letterpress). Prénoms et noms de famille : data.gouv.fr, « Liste de prénoms et patronymes », via @socialgouv/match-entities (Apache-2.0). Police Fredoka (SIL Open Font License). Connexion : @supabase/auth-js (MIT). Le serveur garde ton pseudo, ta progression et tes scores ; tu peux tout effacer depuis ton profil.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ fenêtres ============ -->
+<dialog class="pop" id="dLevel" aria-labelledby="dLevelT">
+  <button class="x" type="button" data-close aria-label="Fermer"><svg class="i"><use href="#i-close"/></svg></button>
+  <div class="pop-badge" id="dLevelIcon"><svg class="i"><use href="#i-words"/></svg></div>
+  <h2 id="dLevelT">Niveau 1</h2>
+  <p class="goal-txt" id="dLevelGoal"></p>
+  <div class="stars big" id="dLevelStars"></div>
+  <p class="muted" id="dLevelBest"></p>
+  <p class="note" id="dLevelNote"></p>
+  <div class="btns col"><button class="btn primary lg" type="button" id="dLevelPlay"><svg class="i"><use href="#i-play"/></svg>Jouer</button></div>
+</dialog>
+
+<dialog class="pop end" id="dEnd" aria-labelledby="dEndT">
+  <h2 id="dEndT">Bravo !</h2>
+  <div class="stars huge" id="dEndStars"></div>
+  <p class="end-score"><b id="dEndScore">0</b><small>points</small></p>
+  <p class="muted" id="dEndDetail"></p>
+  <p class="note" id="dEndRank"></p>
+  <div class="words" id="dEndWords"></div>
+  <div class="btns col">
+    <button class="btn primary lg" type="button" id="dEndNext"><svg class="i"><use href="#i-play"/></svg>Niveau suivant</button>
+    <div class="btns"><button class="btn ghost" type="button" id="dEndRetry"><svg class="i"><use href="#i-retry"/></svg>Rejouer</button><button class="btn ghost" type="button" id="dEndMap"><svg class="i"><use href="#i-map"/></svg>Carte</button></div>
+  </div>
+</dialog>
+
+<dialog class="pop" id="dGuess" aria-labelledby="dGuessT">
+  <button class="x" type="button" data-close aria-label="Fermer"><svg class="i"><use href="#i-close"/></svg></button>
+  <div class="pop-badge gold"><svg class="i"><use href="#i-diamond"/></svg></div>
+  <h2 id="dGuessT">Le mot diamant</h2>
+  <div class="d-slots big" id="gSlots"></div>
+  <form id="fGuess" class="guess-form">
+    <input id="gIn" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="Ta proposition">
+    <p class="note">Bonne réponse : +3 coups et des points. Erreur : −1 coup.</p>
+    <button class="btn gold lg" type="submit">Valider</button>
+  </form>
+</dialog>
+
+<dialog class="pop" id="dQuit" aria-labelledby="dQuitT">
+  <h2 id="dQuitT">Quitter la partie ?</h2>
+  <p class="muted">La partie en cours sera perdue.</p>
+  <div class="btns"><button class="btn ghost" type="button" data-close>Continuer</button><button class="btn danger" type="button" id="dQuitOk">Quitter</button></div>
+</dialog>
+
+<dialog class="pop" id="dPseudo" aria-labelledby="dPseudoT">
+  <h2 id="dPseudoT">Ton pseudo</h2>
+  <p class="muted">C’est le nom affiché dans les classements.</p>
+  <form id="fPseudo" class="pseudo-form">
+    <input id="pIn" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="ex. : Lilo237" aria-label="Pseudo">
+    <p class="muted small">Choisis ton avatar :</p>
+    <div class="avatars" id="avatars" role="radiogroup" aria-label="Avatar"></div>
+    <p class="err" id="pErr" hidden></p>
+    <button class="btn primary lg" type="submit">Enregistrer</button>
+  </form>
+</dialog>
+
+<dialog class="pop" id="dEmail" aria-labelledby="dEmailT">
+  <button class="x" type="button" data-close aria-label="Fermer"><svg class="i"><use href="#i-close"/></svg></button>
+  <h2 id="dEmailT">Connexion par e-mail</h2>
+  <form id="fEmail" class="email-form">
+    <p class="muted">Sans mot de passe : tu reçois un lien et un code par e-mail.</p>
+    <input id="eIn" type="email" autocomplete="email" inputmode="email" placeholder="ton@adresse.com" aria-label="Adresse e-mail">
+    <button class="btn primary lg" type="submit" id="eSend">Recevoir le code</button>
+  </form>
+  <form id="fCode" class="email-form" hidden>
+    <p class="muted" id="codeMsg"></p>
+    <input id="cIn" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code reçu" aria-label="Code reçu par e-mail">
+    <button class="btn primary lg" type="submit">Valider le code</button>
+    <button class="link" type="button" id="codeBack">Changer d’adresse</button>
+  </form>
+  <p class="err" id="emErr" hidden></p>
+</dialog>
+
+<dialog class="pop" id="dConfirm" aria-labelledby="dConfirmT">
+  <h2 id="dConfirmT">Supprimer mes données ?</h2>
+  <p class="muted" id="dConfirmMsg"></p>
+  <div class="btns"><button class="btn ghost" type="button" data-close>Annuler</button><button class="btn danger" type="button" id="dConfirmOk">Supprimer</button></div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="config.js?v=def5800c70"></script>
+<script src="engine.js?v=def5800c70"></script>
+<script src="vendor/auth.js?v=def5800c70"></script>
+<script src="app.js?v=def5800c70"></script>
+</body>
+</html>

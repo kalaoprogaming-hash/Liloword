@@ -1,0 +1,5 @@
+shots/
+node_modules/
+__pycache__/
+.DS_Store
+*.tgz

@@ -1,0 +1,35 @@
+-- Liloword · schéma serveur dans le projet Supabase « app » (partagé avec Kalword). Déjà appliqué ; gardé ici pour référence.
+-- Schéma privé : seule la fonction Edge « liloword » y accède (connexion Postgres directe). RLS activé, aucun droit pour anon/authenticated.
+create schema if not exists liloword;
+revoke all on schema liloword from public, anon, authenticated;
+
+create table liloword.players (user_id uuid primary key references auth.users (id) on delete cascade,
+  pseudo text not null check (char_length(pseudo) between 3 and 16), avatar smallint not null default 0 check (avatar between 0 and 31),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create unique index players_pseudo_key on liloword.players (lower(pseudo));
+
+create table liloword.saves (user_id uuid primary key references auth.users (id) on delete cascade, data jsonb not null,
+  updated_at timestamptz not null default now());
+
+create table liloword.seeds (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users (id) on delete cascade,
+  level integer not null check (level between 1 and 100000), seed text not null, created_at timestamptz not null default now(), used_at timestamptz);
+create index seeds_user_created_idx on liloword.seeds (user_id, created_at desc);
+
+create table liloword.scores (user_id uuid not null references auth.users (id) on delete cascade, level integer not null check (level between 1 and 100000),
+  score integer not null check (score >= 0), stars smallint not null check (stars between 0 and 3), words integer not null check (words >= 0),
+  created_at timestamptz not null default now(), primary key (user_id, level));
+create index scores_level_score_idx on liloword.scores (level, score desc);
+
+create table liloword.totals (user_id uuid primary key references auth.users (id) on delete cascade, total bigint not null default 0,
+  stars integer not null default 0, levels integer not null default 0, updated_at timestamptz not null default now());
+create index totals_total_idx on liloword.totals (total desc);
+
+create table liloword.dict (hash text primary key check (hash ~ '^[0-9a-f]{64}$'), body text not null, fetched_at timestamptz not null default now());
+
+alter table liloword.players enable row level security;
+alter table liloword.saves enable row level security;
+alter table liloword.seeds enable row level security;
+alter table liloword.scores enable row level security;
+alter table liloword.totals enable row level security;
+alter table liloword.dict enable row level security;
+revoke all on all tables in schema liloword from public, anon, authenticated;
