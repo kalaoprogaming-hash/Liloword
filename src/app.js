@@ -97,8 +97,7 @@
   }
   function localTxt() {
     if (!localOk) return 'Ce navigateur n’enregistre rien sur le téléphone (navigation privée ?) : connecte-toi pour ne rien perdre.';
-    if (!levelsDone() && !Object.keys(state.days).length) return 'Ta progression sera enregistrée ici dès ton premier niveau réussi.';
-    return 'Enregistrée sur ce téléphone, ' + when(state.saved || Date.now()) + '.';
+    return 'Ta progression est sauvegardée automatiquement sur ce téléphone.';
   }
   function totalStars() { var t = 0; Object.keys(state.lv).forEach(function (k) { t += state.lv[k].s || 0; }); return t; }
   function levelsDone() { return Object.keys(state.lv).length; }
@@ -182,6 +181,7 @@
     show(name);
   }
   function show(name) {
+    if (reloadWhenFree && name !== 'jeu') { location.reload(); return; }
     closeModal();
     current = name;
     $$('.screen').forEach(function (s) { s.classList.toggle('on', s.id === SCREENS[name]); });
@@ -224,10 +224,13 @@
         : 'Ce navigateur n’enregistre pas la progression (navigation privée ?). Connecte-toi pour ne rien perdre.');
     $('#acc-dot').hidden = !session;
     renderSoundBtn();
+    $('#ios-tip').hidden = !(isIOS() && !standalone() && levelsDone() >= 1 && !state.iosTip);
     renderDemo(false);
     clearInterval(demoT);
     demoT = setInterval(function () { if (current === 'accueil' && !document.hidden) { demoI++; renderDemo(true); } }, 4200);
   }
+  function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function standalone() { return navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
   function renderSoundBtn() {
     var b = $('#btn-sound');
     b.textContent = '';
@@ -677,43 +680,45 @@
 
   /* ================= serveur : comptes, sauvegarde, classements ================= */
   var auth = null, session = null, player = null, saveT = 0, signedFor = null, justSigned = /[?&]code=/.test(location.search);
-  function api(op, body, ms) {
+  function api(op, body, ms, keepalive) {
     var headers = { 'Content-Type': 'application/json' };
     var ready = session && auth ? auth.getSession().then(function (r) { session = r.data.session; }, function () { /* hors ligne */ }) : Promise.resolve();
     return ready.then(function () {
       if (session) headers.Authorization = 'Bearer ' + session.access_token;
       var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms || 10000);
-      return fetch(C.fn, { method: 'POST', headers: headers, body: JSON.stringify(Object.assign({ op: op }, body || {})), signal: ctl.signal })
+      return fetch(C.fn, { method: 'POST', headers: headers, body: JSON.stringify(Object.assign({ op: op }, body || {})), signal: ctl.signal, keepalive: !!keepalive })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.status = r.status; return j; }); })
         .catch(function () { return { status: 0 }; })
         .then(function (j) { clearTimeout(t); return j; });
     });
   }
+  var saveDirty = false, netFail = false;
   function saved(r) {
-    if (r && r.status === 200) { state.synced = Date.now(); persist(false); if (current === 'compte') renderAccount(); }
+    if (r && r.status === 200) { state.synced = Date.now(); netFail = false; persist(false); }
+    else if (r && (r.status === 0 || r.status >= 500)) netFail = true;
+    if (current === 'compte') renderAccount();
     return r;
   }
   function saveSoon() {
     if (!session) return;
+    saveDirty = true;
     clearTimeout(saveT);
-    saveT = setTimeout(function () { api('save', { data: { hints: state.hints, days: state.days } }).then(saved); }, 1500);
+    saveT = setTimeout(sendSave, 1500);
   }
-  /* tout renvoyer : chaque niveau réussi (le serveur revérifie et garde le meilleur) et la sauvegarde légère */
-  function syncNow(btn) {
-    if (!session) return;
-    if (btn) btn.disabled = true;
-    var levels = Object.keys(state.lv).filter(function (n) { return state.lv[n].c; }).map(function (n) { return [+n, state.lv[n].c]; });
+  /* envoie la sauvegarde légère (indices, défis) ; « keepalive » la laisse partir même si l'appli se ferme */
+  function sendSave(keepalive) {
     clearTimeout(saveT);
-    (levels.length ? api('batch', { levels: levels.slice(0, 300) }) : Promise.resolve({ status: 200 }))
-      .then(function (r) { return r.status === 200 ? api('save', { data: { hints: state.hints, days: state.days } }) : r; })
-      .then(function (r) {
-        if (btn) btn.disabled = false;
-        if (r.status === 200) { flushPending(); saved(r); toast('Progression sauvegardée en ligne.', 'good'); }
-        else toast(r.status === 0 ? 'Pas de réseau : réessaie plus tard.' : 'Le serveur n’a pas pu enregistrer : réessaie.', 'bad');
-      });
+    if (!session || !saveDirty) return Promise.resolve(null);
+    saveDirty = false;
+    return api('save', { data: { hints: state.hints, days: state.days } }, 10000, keepalive === true).then(function (r) {
+      if (r.status !== 200) saveDirty = true;   // repartira toute seule au retour du réseau ou à la prochaine ouverture
+      return saved(r);
+    });
   }
-  function syncedTxt() {
-    return state.synced ? 'Dernière sauvegarde en ligne : ' + when(state.synced) + '.' : 'Pas encore sauvegardée en ligne.';
+  function syncTxt() {
+    if (!session) return localTxt();
+    if (netFail || state.pend.length) return 'Sauvegarde automatique : en attente du réseau, elle partira toute seule.';
+    return 'Sauvegarde automatique en ligne : à jour' + (state.synced ? ', ' + when(state.synced) : '') + '.';
   }
   function submitResult(g) {
     var item = g.mode === 'niveau' ? { kind: 'niveau', n: g.n, chain: g.chain.slice() } : { kind: 'jour', day: g.n, chain: g.chain.slice() };
@@ -731,11 +736,12 @@
   }
   function flushPending() {
     if (!session || !state.pend.length) return Promise.resolve();
+    netFail = false;
     var items = state.pend.slice();
     state.pend = [];
     persist(false);
     return items.reduce(function (p, item) {
-      return p.then(function () { return api('submit', item).then(function (r) { if (r.status === 0 || r.status >= 500) queue(item); }); });
+      return p.then(function () { return api('submit', item).then(function (r) { if (r.status === 0 || r.status >= 500) { netFail = true; queue(item); } }); });
     }, Promise.resolve());
   }
   function authUrlError() {
@@ -775,9 +781,11 @@
     justSigned = false;
     onSignedIn(quiet);
   }
-  function onSignedIn(quiet) {
+  var lastPull = 0;
+  function onSignedIn(quiet, resume) {
+    lastPull = Date.now();
     api('me').then(function (r) {
-      if (r.status !== 200) { if (!quiet) toast('Connecté. Le serveur ne répond pas pour l’instant.'); return; }
+      if (r.status !== 200) { if (r.status === 0 || r.status >= 500) netFail = true; if (!quiet) toast('Connecté. Le serveur ne répond pas pour l’instant.'); return; }
       player = r.player;
       var srv = {};
       (r.levels || []).forEach(function (x) {
@@ -800,9 +808,9 @@
       }
       persist(true);
       var p = up.length ? api('batch', { levels: up.slice(0, 300) }).then(saved) : Promise.resolve(null);
-      p.then(function () { return flushPending(); });
+      p.then(function () { return flushPending(); }).then(function () { if (!netFail && !state.pend.length) { state.synced = Date.now(); persist(false); } });
       if (!quiet) toast(player ? 'Re-bonjour, ' + player.pseudo + ' !' : 'Connexion réussie !', 'good');
-      if (!player) openPseudo();
+      if (!player && !resume) openPseudo();
       refresh();
     });
   }
@@ -914,43 +922,33 @@
       setTimeout(function () { $('#ps-in').focus(); }, 50);
     });
   }
-  var installEvt = null;
   function renderAccount() {
     var box = $('#acc-box');
     box.textContent = '';
     var prog = el('p', { class: 'acct-line' }, 'Progression : ', el('b', null, plural(levelsDone(), 'niveau', 'niveaux')), ', ', el('b', null, plural(totalStars(), 'étoile', 'étoiles')), ', ' + plural(state.hints, 'indice', 'indices') + '.');
+    var status = el('p', { class: 'acct-sync' + (localOk ? '' : ' bad') + (session && (netFail || state.pend.length) ? ' wait' : '') }, icon(session ? 'i-cloud' : 'i-phone'), syncTxt());
     if (!session) {
       box.append(el('h3', { class: 'h-board' }, 'Mon compte'),
-        el('p', { class: 'sub-board' }, 'Connecte-toi pour retrouver ta progression sur un autre téléphone et entrer au classement. Pas de mot de passe : un pseudo suffit.'),
+        el('p', { class: 'sub-board' }, 'Connecte-toi pour retrouver ta progression sur tous tes appareils et entrer au classement. Pas de mot de passe : un pseudo suffit.'),
         el('div', { class: 'stack' },
           ['google', 'facebook'].map(function (p) {
             return el('button', { type: 'button', class: 'btn' + (providerOff(p) ? ' soon' : ''), 'data-signin': p },
               'Continuer avec ' + PROVIDERS[p], providerOff(p) ? el('small', null, 'bientôt') : null);
           }),
           el('button', { type: 'button', class: 'btn', 'data-signin': 'email' }, icon('i-mail'), 'Recevoir un code par e-mail')),
-        prog);
+        status, prog);
       if (!authSettings) loadAuthSettings().then(function (s) { if (s && current === 'compte' && !session) renderAccount(); });
     } else {
       var u = session.user || {}, prov = (u.app_metadata && u.app_metadata.provider) || 'email';
       var how = { google: 'Google', facebook: 'Facebook', email: 'e-mail' }[prov] || prov;
       box.append(el('h3', { class: 'h-board' }, player ? player.pseudo : 'Sans pseudo'),
-        el('p', { class: 'sub-board' }, 'Connecté avec ' + how + (u.email ? ' · ' + u.email : '') + '. Ta progression est enregistrée en ligne : connecte-toi avec le même compte sur un autre téléphone pour la retrouver.'),
-        prog,
-        el('p', { class: 'acct-sync' }, icon('i-cloud'), syncedTxt()),
+        el('p', { class: 'sub-board' }, 'Connecté avec ' + how + (u.email ? ' · ' + u.email : '') + '. Sur un autre téléphone, connecte-toi avec le même compte : tout revient.'),
+        status, prog,
         el('div', { class: 'stack' },
-          el('button', { type: 'button', class: 'btn go', id: 'acc-sync' }, icon('i-cloud'), 'Sauvegarder maintenant'),
           el('button', { type: 'button', class: 'btn', id: 'acc-pseudo' }, icon('i-pencil'), player ? 'Changer de pseudo' : 'Choisir mon pseudo'),
           el('button', { type: 'button', class: 'btn', id: 'acc-out' }, icon('i-out'), 'Se déconnecter')),
         el('p', null, el('button', { type: 'button', class: 'link', id: 'acc-del' }, 'Supprimer mes données')));
     }
-    box.append(el('h4', { class: 'acct-h' }, 'Sur ce téléphone'),
-      el('p', { class: 'acct-sync local' + (localOk ? '' : ' bad') }, icon('i-phone'), localTxt()),
-      el('div', { class: 'pair2' },
-        el('button', { type: 'button', class: 'btn small', id: 'acc-export', disabled: !levelsDone() && !Object.keys(state.days).length }, icon('i-down'), 'Exporter'),
-        el('button', { type: 'button', class: 'btn small', id: 'acc-import' }, icon('i-up'), 'Importer')),
-      el('p', { class: 'foot-note' }, 'Exporter crée un fichier de sauvegarde ; Importer le reprend, par exemple sur un autre téléphone, sans compte.'),
-      el('input', { type: 'file', id: 'acc-file', accept: '.json,application/json', hidden: true }));
-    if (installEvt) box.append(el('div', { class: 'stack' }, el('button', { type: 'button', class: 'btn primary', id: 'acc-install' }, icon('i-down'), 'Installer l’appli')));
     box.append(el('p', { class: 'foot-note links' }, el('a', { href: 'confidentialite.html' }, 'Confidentialité'), ' · ', el('a', { href: 'suppression.html' }, 'Supprimer mes données (aide)')));
   }
   function signOut() {
@@ -973,56 +971,6 @@
         } }, 'Supprimer'),
         el('button', { type: 'button', class: 'btn small', onclick: closeModal }, 'Annuler'))));
     });
-  }
-
-  /* --- sauvegarde sur le téléphone : fichier à garder, à reprendre sur un autre téléphone ou un autre navigateur --- */
-  function exportSave() {
-    var data = { jeu: 'Liloword', format: 1, date: new Date().toISOString(), lv: state.lv, days: state.days, hints: state.hints };
-    var d0 = new Date(), day = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
-    var txt = JSON.stringify(data), name = 'liloword-sauvegarde-' + day + '.json', file = null;
-    try { file = new File([txt], name, { type: 'application/json' }); } catch (e) { file = null; }
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: 'Sauvegarde Liloword' }).then(function () { toast('Sauvegarde exportée.', 'good'); }, function () { /* partage annulé */ });
-      return;
-    }
-    var a = el('a', { href: URL.createObjectURL(new Blob([txt], { type: 'application/json' })), download: name });
-    document.body.append(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-    toast('Sauvegarde téléchargée (' + name + ') : garde ce fichier pour la reprendre plus tard.', 'good', 5000);
-  }
-  function importSave(file) {
-    if (!file) return;
-    if (file.size > 300000) { toast('Ce fichier n’est pas une sauvegarde Liloword.', 'bad'); return; }
-    var rd = new FileReader();
-    rd.onload = function () {
-      var d = null;
-      try { d = JSON.parse(rd.result); } catch (e) { d = null; }
-      if (!d || d.jeu !== 'Liloword' || !d.lv || typeof d.lv !== 'object') { toast('Ce fichier n’est pas une sauvegarde Liloword.', 'bad'); return; }
-      var added = 0;
-      Object.keys(d.lv).forEach(function (k) {
-        var n = +k, x = d.lv[k], lv = DATA.levels[n - 1];
-        if (!lv || !x || typeof x.c !== 'string' || x.c.length > 500) return;
-        var chain = x.c.split(' '), r = LW.check(DICT, lv.a, lv.b, chain);   // chaque échelle est revérifiée
-        if (!r.ok) return;
-        var old = state.lv[n];
-        if (!old || r.moves < old.m) { state.lv[n] = { m: r.moves, s: Math.max(LW.stars(r.moves, lv.par), old ? old.s : 0), c: chain.join(' ') }; added++; }
-      });
-      if (d.days && typeof d.days === 'object') Object.keys(d.days).forEach(function (k) {
-        var x = d.days[k];
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !x || typeof x.c !== 'string') return;
-        var p = LW.daily(DATA, LW.dayNumber(DATA, new Date(k + 'T12:00:00Z'))), r = LW.check(DICT, p.a, p.b, x.c.split(' '));
-        if (r.ok && (!state.days[k] || !state.days[k].m || r.moves < state.days[k].m)) state.days[k] = { m: r.moves, t: typeof x.t === 'number' ? x.t : null, c: x.c };
-      });
-      trimDays();
-      if (typeof d.hints === 'number' && d.hints > state.hints) state.hints = Math.min(9, Math.floor(d.hints));
-      persist(true);
-      toast(added ? 'Sauvegarde reprise : ' + plural(added, 'niveau ajouté', 'niveaux ajoutés') + '.' : 'Rien de nouveau dans ce fichier : ta progression est déjà à jour.', 'good', 5000);
-      if (session && added) syncNow();
-      refresh();
-    };
-    rd.onerror = function () { toast('Impossible de lire ce fichier.', 'bad'); };
-    rd.readAsText(file);
   }
 
   /* --- classements --- */
@@ -1064,20 +1012,40 @@
   }
 
   /* ================= installation et mises à jour ================= */
+  var swReg = null, reloadWhenFree = false;
+  function busy() { return current === 'jeu' && G && !G.done || $('#modal').classList.contains('on'); }
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
-    var asked = false;
+    var hadController = !!navigator.serviceWorker.controller, reloaded = false;
+    var activate = function (w) { if (w && navigator.serviceWorker.controller) w.postMessage('skipWaiting'); };
     navigator.serviceWorker.register('sw.js').then(function (reg) {
-      var ask = function (w) { toast('Une nouvelle version est prête.', 'good', 0, { label: 'Mettre à jour', run: function () { asked = true; w.postMessage('skipWaiting'); $('#toast').classList.remove('on'); } }); };
-      if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
+      swReg = reg;
+      activate(reg.waiting);
       reg.addEventListener('updatefound', function () {
         var w = reg.installing;
-        if (w) w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); });
+        if (w) w.addEventListener('statechange', function () { if (w.state === 'installed') activate(w); });
       });
     }).catch(function () { /* pas de mise en cache */ });
-    // on ne recharge que si le joueur a demandé la mise à jour (pas à la première installation, ni en pleine partie)
-    var reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', function () { if (asked && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController) { hadController = true; return; }   // première installation : rien à recharger
+      if (reloaded) return;
+      if (busy() && !document.hidden) { reloadWhenFree = true; return; }   // on attend la fin de la partie
+      reloaded = true;
+      location.reload();
+    });
+  }
+  var hiddenAt = 0;
+  function onVisibility() {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      sendSave(true);
+      if (reloadWhenFree) location.reload();   // la nouvelle version se charge sans qu'on le voie
+      return;
+    }
+    if (Date.now() - hiddenAt > 60000) {
+      if (swReg) swReg.update().catch(function () { /* hors ligne */ });
+      if (session && Date.now() - lastPull > 60000) onSignedIn(true, true);   // ce qui a été joué sur un autre appareil
+    }
   }
 
   /* ================= branchements ================= */
@@ -1113,18 +1081,12 @@
         case 'tab-day': rkTab = 'jour'; renderRanks(); break;
         case 'tab-stars': rkTab = 'etoiles'; renderRanks(); break;
         case 'acc-pseudo': openPseudo(); break;
-        case 'acc-sync': syncNow(t); break;
-        case 'acc-export': exportSave(); break;
-        case 'acc-import': $('#acc-file').click(); break;
+        case 'ios-tip-x': state.iosTip = true; persist(false); $('#ios-tip').hidden = true; break;
         case 'acc-out': signOut(); break;
         case 'acc-del': confirmDelete(); break;
-        case 'acc-install': installEvt.prompt(); installEvt.userChoice.finally(function () { installEvt = null; renderAccount(); }); break;
       }
     });
     $('#modal').addEventListener('click', function (e) { if (e.target === e.currentTarget && !modalLock) closeModal(); });
-    document.addEventListener('change', function (e) {
-      if (e.target && e.target.id === 'acc-file') { importSave(e.target.files && e.target.files[0]); e.target.value = ''; }
-    });
     document.addEventListener('keydown', function (e) {
       if ($('#modal').classList.contains('on')) { if (e.key === 'Escape' && !modalLock) closeModal(); return; }
       if (current !== 'jeu' || !G || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1142,8 +1104,9 @@
         e.preventDefault();
       }
     });
-    addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; if (current === 'compte') renderAccount(); });
-    addEventListener('online', function () { flushPending(); });
+    addEventListener('online', function () { netFail = false; flushPending(); sendSave(); });
+    document.addEventListener('visibilitychange', onVisibility);
+    addEventListener('pagehide', function () { sendSave(true); });
   }
 
   function init() {
@@ -1154,6 +1117,11 @@
     loadData().then(function () {
       if (state.cur && state.cur.mode === 'jour' && state.cur.n !== today().day) { state.cur = null; persist(false); }
       route();
+      var g0 = new URLSearchParams(location.search).get('go');
+      if (g0) {
+        history.replaceState(null, '', location.pathname + location.hash);
+        if (g0 === 'defi') startDaily(); else if (g0 === 'niveaux') go('niveaux');
+      }
       if (!localOk) toast('Ce navigateur n’enregistre pas la progression (navigation privée ?). Connecte-toi pour ne rien perdre.', 'bad', 7000);
       return authReady;
     }).then(function () { maybeSignedIn(); }).catch(function (e) {

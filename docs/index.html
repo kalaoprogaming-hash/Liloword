@@ -5,17 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://kwocfntnpsambrdakjpi.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
 <meta name="theme-color" content="#6b4629">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Liloword">
 <meta name="description" content="Liloword : passe d'un mot à l'autre en changeant une lettre à la fois. 300 niveaux, un défi par jour, des classements.">
 <title>Liloword</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/patrick-hand-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=a13f5e5692">
-<script src="config.js?v=a13f5e5692" defer></script>
-<script src="vendor/auth.js?v=a13f5e5692" defer></script>
-<script src="engine.js?v=a13f5e5692" defer></script>
-<script src="app.js?v=a13f5e5692" defer></script>
+<link rel="stylesheet" href="app.css?v=820105a3c7">
+<script src="config.js?v=820105a3c7" defer></script>
+<script src="vendor/auth.js?v=820105a3c7" defer></script>
+<script src="engine.js?v=820105a3c7" defer></script>
+<script src="app.js?v=820105a3c7" defer></script>
 </head>
 <body>
 <svg class="sprite" width="0" height="0" aria-hidden="true">
@@ -94,6 +98,10 @@
             </button>
           </div>
           <p class="foot-note" id="home-foot"></p>
+          <div class="tip" id="ios-tip" hidden>
+            <p>Pour avoir Liloword comme une appli, touche <b>Partager</b> puis <b>« Sur l’écran d’accueil »</b>.</p>
+            <button class="x" type="button" id="ios-tip-x" aria-label="Fermer"><svg class="ic"><use href="#i-close"/></svg></button>
+          </div>
         </div>
       </div>
     </div>

@@ -18,9 +18,10 @@ Jeu de mots en application web installable (PWA), dans le style de Passe-Mot : u
 ## Comptes, progression et classements
 
 - Connexion **sans mot de passe** : Google, Facebook ou e-mail (code), puis un **pseudo**.
-- **Sans compte, tout est enregistré sur le téléphone** (deux copies dans le navigateur, et une demande de stockage durable après la première réussite). « Mon compte → Sur ce téléphone » affiche l'heure de la dernière sauvegarde ; « Exporter » crée un fichier de sauvegarde, « Importer » le reprend (autre téléphone, autre navigateur, appli installée), chaque échelle étant revérifiée. En navigation privée, le joueur est prévenu.
-- En se connectant, la progression faite hors connexion est envoyée (et revérifiée) ; sur un autre téléphone, elle revient avec le même compte.
-- Sauvegarde en ligne automatique après chaque niveau, chaque défi et chaque changement d'indices ; « Mon compte » affiche l'heure de la dernière sauvegarde et un bouton « Sauvegarder maintenant ».
+- **Tout est automatique, comme une appli** : aucun bouton de sauvegarde. Sans compte, la progression est enregistrée sur le téléphone à chaque coup (deux copies dans le navigateur, et une demande de stockage durable après la première réussite) ; en navigation privée, le joueur est prévenu.
+- Connecté, la progression part aussi en ligne toute seule : après chaque niveau et chaque défi, dès que l'appli passe en arrière-plan, et au retour du réseau. À chaque ouverture (ou retour dans l'appli), ce qui a été joué sur un autre appareil est récupéré. La progression faite avant de se connecter est envoyée (et revérifiée) ; sur un autre téléphone, elle revient avec le même compte.
+- Mises à jour automatiques : la nouvelle version se charge d'elle-même, jamais au milieu d'une partie.
+- Comportement d'appli : plein écran une fois installée, pas de sélection de texte ni de menu au long appui, raccourcis sur l'icône (« Défi du jour », « Niveaux »), captures d'écran dans la fenêtre d'installation d'Android, astuce unique pour l'installer sur iPhone.
 - Pages publiques demandées par Google et Facebook : `docs/confidentialite.html` (confidentialité) et `docs/suppression.html` (suppression des données).
 - Chaque échelle envoyée est **revérifiée par le serveur** avec le même moteur et les mêmes fichiers de mots et de niveaux (vérifiés par leur empreinte SHA-256).
 - Classements : **étoiles** (total des niveaux) et **défi du jour**.

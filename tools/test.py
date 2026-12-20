@@ -165,8 +165,9 @@ def watch(p, tag):
 
 
 def new_page(b, server, tag, signed=False, init_state=None, settings=None, **kw):
+    extra = {'user_agent': kw['ua']} if kw.get('ua') else {}
     ctx = b.new_context(viewport={'width': kw.get('w', 390), 'height': kw.get('h', 844)}, device_scale_factor=2, is_mobile=kw.get('mobile', True), has_touch=True,
-                        locale='fr-FR', timezone_id='Europe/Moscow', reduced_motion='reduce')
+                        locale='fr-FR', timezone_id='Europe/Moscow', reduced_motion='reduce', **extra)
     if signed:
         ctx.add_init_script(f"try {{ if (!localStorage.getItem('liloword-auth')) localStorage.setItem('liloword-auth', {json.dumps(json.dumps(SESSION))}); }} catch (e) {{}}")
     if init_state is not None:
@@ -376,31 +377,13 @@ try:
         ok('invalide' in text(p, '#em-err'), 'e-mail invalide refusé')
         p.click('#sheet .x')
 
-        # sauvegarde sur le téléphone, sans compte
-        ok('Enregistrée sur ce téléphone, aujourd’hui à' in text(p, '#acc-box').replace('\u00a0', ' '), f"compte : {text(p, '.acct-sync.local')}")
+        # sauvegarde sur le téléphone, sans compte : automatique, aucun bouton
+        acc = text(p, '#acc-box')
+        ok('sauvegardée automatiquement sur ce téléphone' in acc and not any(w in acc for w in ('Exporter', 'Importer', 'Sauvegarder maintenant')), 'compte : sauvegarde automatique annoncée, aucun bouton de sauvegarde')
         p.screenshot(path=str(SHOTS / '20-sauvegarde-locale.png'))
-        with p.expect_download() as dl:
-            p.click('#acc-export')
-        path = SHOTS / 'sauvegarde-test.json'
-        dl.value.save_as(str(path))
-        exp = json.loads(path.read_text('utf-8'))
-        ok(exp.get('jeu') == 'Liloword' and {'1', '2'} <= set(exp['lv']) and exp['days'], f"exporter : fichier {dl.value.suggested_filename} ({len(exp['lv'])} niveaux, défi du jour)")
         # deux copies sur le téléphone : la sauvegarde principale abîmée, la copie prend le relais
         p.evaluate("localStorage.setItem('liloword-v2', '{abîmé')"); p.reload(); ready(p)
         ok(set(p.evaluate('Object.keys(LILOAPP.state().lv)')) >= {'1', '2'}, 'sauvegarde principale abîmée : la copie de secours reprend tout')
-        # reprendre la sauvegarde sur un autre téléphone, sans compte
-        c5, s5 = new_page(br, FakeServer(), 'import', init_state={'v': 2, 'rules': True})
-        s5.goto(URL + '#compte'); ready(s5); s5.wait_for_timeout(300)
-        bad = SHOTS / 'pas-une-sauvegarde.json'
-        bad.write_text('{"bonjour": 1}', 'utf-8')
-        s5.set_input_files('#acc-file', str(bad)); s5.wait_for_timeout(400)
-        ok('pas une sauvegarde' in text(s5, '#toast') and not s5.evaluate('Object.keys(LILOAPP.state().lv).length'), 'importer un mauvais fichier : refusé')
-        s5.set_input_files('#acc-file', str(path)); s5.wait_for_timeout(600)
-        ok('2 niveaux ajoutés' in text(s5, '#toast') and set(s5.evaluate('Object.keys(LILOAPP.state().lv)')) >= {'1', '2'} and s5.evaluate(f"!!LILOAPP.state().days['{p.evaluate('LILOAPP.data().epoch')}'] || Object.keys(LILOAPP.state().days).length > 0"),
-           f"importer : {text(s5, '#toast')}")
-        s5.evaluate("location.hash = '#accueil'"); s5.wait_for_timeout(300)
-        ok(text(s5, '#play-sub') == 'Niveau 3', 'après import : on reprend au niveau 3')
-        c5.close()
         # navigateur qui n'enregistre rien (navigation privée) : prévenir
         c6, s6 = new_page(br, FakeServer(), 'prive')
         c6.add_init_script("Storage.prototype.setItem = function () { throw new Error('QuotaExceededError'); };")
@@ -493,15 +476,68 @@ try:
         q.screenshot(path=str(SHOTS / '15-classement.png'))
         q.evaluate("location.hash = '#compte'"); q.wait_for_timeout(300)
         ok('Lilo237' in text(q, '#acc-box') and 'koala@example.com' in text(q, '#acc-box'), 'compte : pseudo et adresse affichés')
-        nb = len(server.batches)
-        q.click('#acc-sync'); q.wait_for_timeout(900)
-        last = server.batches[-1] if server.batches else []
-        ok(len(server.batches) == nb + 1 and {x[0] for x in last} >= {1, 2} and 'aujourd’hui à' in text(q, '#acc-box').replace('\u00a0', ' ') and 'sauvegardée' in text(q, '#toast'),
-           f"« Sauvegarder maintenant » : {len(last)} niveaux renvoyés, {text(q, '.acct-sync')}")
+        acc = text(q, '#acc-box').replace('\u00a0', ' ')
+        ok('Sauvegarde automatique en ligne : à jour' in acc and not any(w in acc for w in ('Exporter', 'Importer', 'Sauvegarder maintenant')), f"compte connecté : {text(q, '.acct-sync')}")
+        # l'appli passe en arrière-plan : la sauvegarde part tout de suite, sans attendre
+        q.evaluate("location.hash = '#accueil'"); q.wait_for_timeout(200)
+        q.click('#btn-play'); q.wait_for_timeout(300)
+        h0 = q.evaluate('LILOAPP.state().hints')
+        q.click('#btn-hint'); q.wait_for_timeout(50)
+        q.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'))")
+        q.wait_for_timeout(400)
+        ok(server.save and server.save.get('hints') == h0 - 1, f"appli en arrière-plan : sauvegarde envoyée aussitôt ({h0} → {server.save and server.save.get('hints')} indices)")
+        q.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange'))")
+        q.click('#btn-leave'); q.wait_for_timeout(200)
+        q.evaluate("location.hash = '#compte'"); q.wait_for_timeout(300)
         q.screenshot(path=str(SHOTS / '16-compte.png'))
         q.click('#acc-del'); q.wait_for_selector('#modal.on'); q.click('#del-ok'); q.wait_for_timeout(800)
         ok('delete' in server.calls and server.player is None and 'Continuer avec Google' in text(q, '#acc-box'), 'données supprimées et déconnexion')
         ctx.close()
+
+        # ---------- mise à jour automatique, jamais au milieu d'une partie ----------
+        c7, s7 = new_page(br, FakeServer(), 'mise-a-jour', init_state={'v': 2, 'rules': True})
+        s7.goto(URL); ready(s7)
+        for _ in range(60):
+            if s7.evaluate('!!navigator.serviceWorker.controller'):
+                break
+            s7.wait_for_timeout(100)
+        s7.evaluate('window.__marque = 1'); s7.wait_for_timeout(500)
+        ok(s7.evaluate('window.__marque === 1'), 'première installation : pas de rechargement')
+        s7.click('#btn-play'); s7.wait_for_timeout(300)
+        play_word(s7, 'SOIR')
+        swf = DOCS / 'sw.js'
+        orig = swf.read_text('utf-8')
+        try:
+            swf.write_text(orig + '\n// nouvelle version\n', 'utf-8')
+            s7.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
+            s7.wait_for_timeout(2500)
+            ok(s7.evaluate('window.__marque === 1') and game(s7)['chain'] == ['VOIR', 'SOIR'], 'nouvelle version prête pendant une partie : la partie continue')
+            s7.click('#btn-leave')
+            for _ in range(50):
+                try:
+                    if s7.evaluate('window.__marque === undefined && !!window.LILOAPP && !!LILOAPP.data()'):
+                        break
+                except Exception:
+                    pass
+                s7.wait_for_timeout(100)
+            ok(s7.evaluate('window.__marque === undefined') and s7.evaluate("LILOAPP.state().cur && LILOAPP.state().cur.chain.join(' ')") == 'VOIR SOIR',
+               'en quittant la partie : nouvelle version chargée toute seule, partie gardée')
+            ok('Mettre à jour' not in text(s7, '#toast'), 'aucun bouton « Mettre à jour »')
+        finally:
+            swf.write_text(orig, 'utf-8')
+        c7.close()
+
+        # ---------- iPhone : astuce unique pour installer, raccourci « Défi du jour » ----------
+        ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
+        c8, s8 = new_page(br, FakeServer(), 'iphone', init_state={'v': 2, 'rules': True, 'lv': {'1': {'m': 2, 's': 3, 'c': 'VOIR SOIR SOIN'}}}, ua=ua)
+        s8.goto(URL); ready(s8); s8.wait_for_timeout(300)
+        ok(s8.is_visible('#ios-tip') and 'Sur l’écran d’accueil' in text(s8, '#ios-tip'), 'iPhone dans Safari : astuce pour installer l’appli')
+        s8.screenshot(path=str(SHOTS / '21-astuce-iphone.png'))
+        s8.click('#ios-tip-x'); s8.reload(); ready(s8); s8.wait_for_timeout(300)
+        ok(s8.is_hidden('#ios-tip'), 'astuce fermée : elle ne revient plus')
+        s8.goto(URL + '?go=defi'); ready(s8); s8.wait_for_timeout(400)
+        ok(s8.evaluate('LILOAPP.screen()') == 'jeu' and game(s8)['mode'] == 'jour' and '?go' not in s8.url, 'raccourci de l’icône : le défi du jour s’ouvre directement')
+        c8.close()
 
         # ---------- ordinateur ----------
         c2, r = new_page(br, FakeServer(), 'ordinateur', init_state={'v': 2, 'rules': True}, w=1280, h=800, mobile=False)
