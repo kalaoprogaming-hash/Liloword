@@ -1,7 +1,8 @@
-// Généré par tools/build.py : empreinte du dictionnaire publié et adresses où le trouver.
-export const DICT_HASH = "8686eacda15c0b74bb020359d3ec86d0a12d66d5659b4a06031004e3f4edbd24";
-export const DICT_URLS = [
-  "https://raw.githubusercontent.com/kalaoprogaming-hash/Liloword/main/docs/mots.txt",
-  "https://cdn.jsdelivr.net/gh/kalaoprogaming-hash/Liloword@main/docs/mots.txt",
-  "https://kalaoprogaming-hash.github.io/Liloword/mots.txt"
+// Généré par tools/build.py : empreintes des fichiers publiés et adresses où les trouver ({f} = nom du fichier).
+export const DICT_HASH = "5f22108152893bed68b6be624ebf608af6cafee18e1ab30f6cc513d1f756ccd4";
+export const LEVELS_HASH = "c34a1eea1601e26b4bacaed5353e47761bcbe230248ca6448851614c56277677";
+export const DATA_URLS = [
+  "https://raw.githubusercontent.com/kalaoprogaming-hash/Liloword/main/docs/{f}",
+  "https://cdn.jsdelivr.net/gh/kalaoprogaming-hash/Liloword@main/docs/{f}",
+  "https://kalaoprogaming-hash.github.io/Liloword/{f}"
 ];

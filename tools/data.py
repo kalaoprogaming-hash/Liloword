@@ -1,11 +1,10 @@
-"""Construit le dictionaire de Liloword : src/mots.txt (un mot par ligne, A à Z, 4 à 9 lettres).
+"""Construit le dictionnaire de Liloword : src/mots.txt (un mot par ligne, A à Z, 4 à 6 lettres).
 
 Sources (lues comme données, jamais exécutées) :
   - an-array-of-french-words 2.0.0 (MIT, dérivée de la liste Letterpress) : index.json
   - prénoms et noms de famille de data.gouv.fr (« Liste de prénoms et patronymes »), tirés de
     @socialgouv/match-entities 1.1.18 (Apache-2.0) : extraits par tools/names.py dans un JSON
   - data/noms-propres.txt (ajouts à la main : noms camerounais, pays, villes)
-  - data/diamants.txt (mots diamant)
 
   python3 -I tools/data.py MOTS.json NOMS.json [--prenoms 0.0005] [--noms-min 0.01]
 """
@@ -17,7 +16,7 @@ import pathlib
 import unicodedata
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MIN, MAX = 4, 9
+MIN, MAX = 4, 6
 EXCLUS = {'ALLAH'}
 
 
@@ -67,21 +66,12 @@ def main():
             words.add(n); src['ajouts à la main'] += 1
     words -= EXCLUS
 
-    diamants, absents = [], []
-    for v in lines(ROOT / 'data' / 'diamants.txt'):
-        n = norm(v)
-        if 5 <= len(n) <= 8 and n in words and n not in diamants:
-            diamants.append(n)
-        else:
-            absents.append(v)
-
     body = '\n'.join(sorted(words))
-    head = f'#LILOWORD 1\n#DIAMANTS {" ".join(diamants)}\n'
+    head = '#LILOWORD 2\n'
     text = head + body + '\n'
     pathlib.Path(a.out).write_text(text, encoding='utf-8')
     by_len = collections.Counter(len(w) for w in words)
     print(f'{len(words)} mots ({dict(src)}) ; par longueur {sorted(by_len.items())}')
-    print(f'{len(diamants)} mots diamant ; écartés (absents ou hors 5-8 lettres) : {absents}')
     print('empreinte', hashlib.sha256(text.encode()).hexdigest()[:16], '| taille', len(text.encode()), 'octets')
 
 

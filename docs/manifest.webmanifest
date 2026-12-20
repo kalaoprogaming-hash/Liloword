@@ -1,14 +1,14 @@
 {
   "name": "Liloword",
   "short_name": "Liloword",
-  "description": "Échange deux lettres voisines pour former des mots français, des prénoms ou des noms. Combos, mot diamant et classements.",
+  "description": "Passe d'un mot à l'autre en changeant une lettre à la fois : 300 niveaux, un défi par jour et des classements.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#1d1140",
-  "theme_color": "#1d1140",
+  "background_color": "#6b4629",
+  "theme_color": "#6b4629",
   "categories": ["games", "education"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

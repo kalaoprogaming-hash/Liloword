@@ -4,7 +4,7 @@
 
 - versionne les fichiers (?v=empreinte) pour que l'app installée se mette à jour ;
 - copie le moteur de jeu tel quel dans la fonction serveur (même moteur des deux côtés) ;
-- inscrit l'empreinte SHA-256 du dictionnaire, que le serveur vérifie avant de l'utiliser.
+- inscrit les empreintes SHA-256 du dictionnaire et des niveaux, que le serveur vérifie avant de s'en servir.
 """
 import hashlib
 import json
@@ -14,23 +14,27 @@ import shutil
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC, OUT, FN = ROOT / 'src', ROOT / 'docs', ROOT / 'supabase' / 'functions' / 'liloword'
 REPO = 'kalaoprogaming-hash/Liloword'
-DICT_URLS = [
-    f'https://raw.githubusercontent.com/{REPO}/main/docs/mots.txt',
-    f'https://cdn.jsdelivr.net/gh/{REPO}@main/docs/mots.txt',
-    'https://kalaoprogaming-hash.github.io/Liloword/mots.txt',
+# {f} = nom du fichier publié (mots.txt, niveaux.txt)
+DATA_URLS = [
+    f'https://raw.githubusercontent.com/{REPO}/main/docs/{{f}}',
+    f'https://cdn.jsdelivr.net/gh/{REPO}@main/docs/{{f}}',
+    'https://kalaoprogaming-hash.github.io/Liloword/{f}',
 ]
 
 
+def sha(name):
+    return hashlib.sha256((SRC / name).read_bytes()).hexdigest()
+
+
 def main():
-    dict_hash = hashlib.sha256((SRC / 'mots.txt').read_bytes()).hexdigest()
-    # configuration lue par l'app
+    hashes = {'dict': sha('mots.txt'), 'common': sha('courants.txt'), 'levels': sha('niveaux.txt')}
     (SRC / 'config.js').write_text(
         '/* Généré par tools/build.py : ne pas modifier à la main. */\n'
         'self.LILO = ' + json.dumps({
             'supabase': 'https://kwocfntnpsambrdakjpi.supabase.co',
             'key': 'sb_publishable_TR4NXVv2c32gRfjRyfhGOQ_5FT6mc55',
             'fn': 'https://kwocfntnpsambrdakjpi.supabase.co/functions/v1/liloword',
-            'dict': dict_hash,
+            **hashes,
         }, indent=2) + ';\n', encoding='utf-8')
 
     h = hashlib.sha256()
@@ -53,13 +57,14 @@ def main():
     if cname:
         (OUT / 'CNAME').write_text(cname, 'utf-8')
 
-    # fonction serveur : même moteur, même empreinte de dictionnaire
+    # fonction serveur : même moteur, mêmes empreintes
     shutil.copyfile(SRC / 'engine.js', FN / 'engine.js')
     (FN / 'config.js').write_text(
-        '// Généré par tools/build.py : empreinte du dictionnaire publié et adresses où le trouver.\n'
-        f'export const DICT_HASH = {json.dumps(dict_hash)};\n'
-        f'export const DICT_URLS = {json.dumps(DICT_URLS, indent=2)};\n', encoding='utf-8')
-    print(version, 'dictionnaire', dict_hash[:16])
+        '// Généré par tools/build.py : empreintes des fichiers publiés et adresses où les trouver ({f} = nom du fichier).\n'
+        f'export const DICT_HASH = {json.dumps(hashes["dict"])};\n'
+        f'export const LEVELS_HASH = {json.dumps(hashes["levels"])};\n'
+        f'export const DATA_URLS = {json.dumps(DATA_URLS, indent=2)};\n', encoding='utf-8')
+    print(version, 'mots', hashes['dict'][:12], 'niveaux', hashes['levels'][:12], 'courants', hashes['common'][:12])
     return version
 
 

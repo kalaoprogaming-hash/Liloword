@@ -58,4 +58,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-4. Police Fredoka : SIL Open Font License 1.1 (voir fonts/OFL-Fredoka.txt)
+4. Fréquence des mots (choix des mots courants : niveaux.txt et courants.txt) : FrequencyWords, Hermit Dave,
+   d'après OpenSubtitles 2018. Contenu sous licence Creative Commons BY-SA 4.0 ; les fichiers niveaux.txt et
+   courants.txt qui en sont tirés sont diffusés sous la même licence.
+   https://github.com/hermitdave/FrequencyWords
+   https://creativecommons.org/licenses/by-sa/4.0/
+
+5. Polices : Patrick Hand (Patrick Wagesreiter) et Atkinson Hyperlegible (Braille Institute of America),
+   SIL Open Font License 1.1 (voir fonts/OFL-PatrickHand.txt et fonts/OFL-AtkinsonHyperlegible.txt).

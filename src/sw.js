@@ -3,24 +3,29 @@
 importScripts('config.js?v=__V__');
 const V = '__V__';
 const CACHE = 'liloword-' + V;
-const DICT = 'mots.txt?d=' + self.LILO.dict.slice(0, 12);
+const DATA = [
+  'mots.txt?d=' + self.LILO.dict.slice(0, 12),
+  'courants.txt?d=' + self.LILO.common.slice(0, 12),
+  'niveaux.txt?d=' + self.LILO.levels.slice(0, 12)
+];
 const ASSETS = [
   './', 'index.html', 'app.css?v=' + V, 'app.js?v=' + V, 'engine.js?v=' + V, 'config.js?v=' + V, 'vendor/auth.js?v=' + V,
-  'manifest.webmanifest', 'fonts/fredoka-latin-500-normal.woff2', 'fonts/fredoka-latin-700-normal.woff2',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png', 'icons/apple-touch-icon.png', DICT
+  'manifest.webmanifest', 'fonts/patrick-hand-latin-400-normal.woff2',
+  'fonts/atkinson-hyperlegible-latin-400-normal.woff2', 'fonts/atkinson-hyperlegible-latin-700-normal.woff2',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png', 'icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    // le dictionnaire change rarement : on le reprend de l'ancien cache s'il y est déjà
+    // les fichiers de mots changent rarement : on les reprend de l'ancien cache quand ils y sont déjà
     for (const k of await caches.keys()) {
       if (k === CACHE) continue;
-      const hit = await (await caches.open(k)).match(DICT);
-      if (hit) { await c.put(DICT, hit); break; }
+      const old = await caches.open(k);
+      for (const d of DATA) { const hit = await old.match(d); if (hit && !(await c.match(d))) await c.put(d, hit); }
     }
-    await c.addAll(ASSETS.filter(a => a !== DICT));
-    if (!(await c.match(DICT))) await c.add(DICT);
+    await c.addAll(ASSETS);
+    for (const d of DATA) if (!(await c.match(d))) await c.add(d);
   })());
 });
 self.addEventListener('activate', e => {

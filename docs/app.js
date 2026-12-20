@@ -1,784 +1,1030 @@
-/* Liloword · interface du jeu (carte, partie animée, comptes, classements). Le moteur est dans engine.js. */
-'use strict';
-const C = self.LILO, LW = self.LW;
-const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const nf = new Intl.NumberFormat('fr-FR');
-const fmt = n => nf.format(Math.round(n || 0)).replace(/\u202f/g, '\u00a0');
-const fr = s => s.replace(/ ([!?;])/g, '\u202f$1').replace(/ :/g, '\u00a0:').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const AVATARS = ['🦁', '🐘', '🦒', '🐆', '🦓', '🐢', '🦜', '🐒', '🦉', '🐬', '🦋', '🌟', '🔥', '🌍', '⚽', '🎧', '🎨', '👑'];
-const ICON = { mots: 'i-words', score: 'i-score', longs: 'i-long', or: 'i-gold', diamant: 'i-diamond' };
-const LABEL = { mots: 'Mots', score: 'Points', longs: 'Mots longs', or: 'Lettres d’or', diamant: 'Mot diamant' };
+/* Liloword · l'application : accueil, niveaux, partie, défi du jour, comptes et classements. */
+(function () {
+  'use strict';
+  var C = self.LILO, LW = self.LW;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var SITE = 'https://kalaoprogaming-hash.github.io/Liloword/';
 
-/* ================= progression locale ================= */
-const KEY = 'liloword.v1';
-const blank = () => ({ v: 1, levels: {}, unlocked: 1, sound: true, vibe: true, up: 0 });
-function clean(o) {
-  const s = blank();
-  if (!o || typeof o !== 'object') return s;
-  s.unlocked = Math.max(1, Math.min(100000, Math.floor(+o.unlocked) || 1));
-  s.sound = o.sound !== false; s.vibe = o.vibe !== false; s.up = +o.up || 0;
-  if (o.levels && typeof o.levels === 'object') for (const [k, v] of Object.entries(o.levels)) {
-    const n = Math.floor(+k);
-    if (n >= 1 && n <= 100000 && v && typeof v === 'object') s.levels[n] = { stars: Math.max(0, Math.min(3, Math.floor(+v.stars) || 0)), best: Math.max(0, Math.floor(+v.best) || 0) };
+  /* ================= petits outils ================= */
+  function append(e, c) {
+    if (c === null || c === undefined || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { append(e, x); }); return; }
+    e.append(c.nodeType ? c : String(c));
   }
-  return s;
-}
-let state = (() => { try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch { return blank(); } })();
-function persist(sync = true) {
-  state.up = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* stockage plein ou interdit */ }
-  if (sync) saveSoon();
-}
-/* Fusion de deux progressions : on garde le meilleur de chaque niveau. */
-function merge(a, b) {
-  const out = clean(a), o = clean(b);
-  out.unlocked = Math.max(out.unlocked, o.unlocked);
-  for (const [n, v] of Object.entries(o.levels)) {
-    const cur = out.levels[n] || { stars: 0, best: 0 };
-    out.levels[n] = { stars: Math.max(cur.stars, v.stars), best: Math.max(cur.best, v.best) };
+  function el(tag, attrs) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'class') e.className = v;
+      else if (k.slice(0, 2) === 'on' && typeof v === 'function') e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : v);
+    });
+    for (var i = 2; i < arguments.length; i++) append(e, arguments[i]);
+    return e;
   }
-  return out;
-}
-const totalStars = () => Object.values(state.levels).reduce((s, v) => s + v.stars, 0);
+  function icon(id, cls) {
+    var s = document.createElementNS(SVGNS, 'svg'), u = document.createElementNS(SVGNS, 'use');
+    s.setAttribute('class', cls || 'ic');
+    s.setAttribute('aria-hidden', 'true');
+    u.setAttribute('href', '#' + id);
+    s.append(u);
+    return s;
+  }
+  function star(on) { return icon('i-star', on ? 'star-on' : 'star-off'); }
+  function plural(n, one, many) { return n + ' ' + (n > 1 ? many : one); }
+  function rankTxt(n) { return n === 1 ? '1er' : n + 'e'; }
+  function duree(s) {
+    if (s === null || s === undefined) return '';
+    s = Math.max(0, Math.round(s));
+    if (s < 60) return s + ' s';
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + ' min ' + String(s % 60).padStart(2, '0');
+    return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
+  }
+  var fmtDate = null;
+  function dateLabel(key) {
+    var p = key.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    try { fmtDate = fmtDate || new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' }); return fmtDate.format(d); }
+    catch (e) { return key; }
+  }
 
-/* ================= messages, sons, vibrations ================= */
-function toast(msg, kind = '', ms = 3200) {
-  const el = document.createElement('div');
-  el.className = 'toast' + (kind ? ' ' + kind : '');
-  el.textContent = fr(msg);
-  $('#toasts').append(el);
-  while ($('#toasts').children.length > 2) $('#toasts').firstElementChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, ms);
-}
-let actx = null;
-function beep(f, t, d, type = 'triangle', vol = 0.07) {
-  const o = actx.createOscillator(), g = actx.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
-}
-function sound(kind, n = 1) {
-  if (!state.sound) return;
-  try {
-    actx = actx || new (self.AudioContext || self.webkitAudioContext)();
-    if (actx.state === 'suspended') actx.resume();
-  } catch { return; }
-  const t = actx.currentTime;
-  switch (kind) {
-    case 'swap': beep(540, t, 0.06, 'sine', 0.04); break;
-    case 'non': beep(170, t, 0.11, 'square', 0.025); beep(140, t + 0.08, 0.12, 'square', 0.025); break;
-    case 'mot': [523, 659, 784].forEach((f, i) => beep(f, t + i * 0.055, 0.14)); break;
-    case 'combo': [659, 784, 988, 1175, 1319].slice(0, 2 + Math.min(n, 3)).forEach((f, i) => beep(f * (1 + 0.05 * n), t + i * 0.05, 0.14)); break;
-    case 'boom': beep(90, t, 0.25, 'sawtooth', 0.05); beep(60, t + 0.03, 0.3, 'sine', 0.08); break;
-    case 'reveal': beep(1319, t, 0.1, 'sine', 0.05); beep(1760, t + 0.08, 0.18, 'sine', 0.05); break;
-    case 'win': [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, t + i * 0.11, 0.28)); break;
-    case 'lose': [392, 330, 262].forEach((f, i) => beep(f, t + i * 0.16, 0.3, 'sine')); break;
+  /* ================= progression locale ================= */
+  var KEY = 'liloword-v2';
+  var state = loadState();
+  function loadState() {
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; }
+    if (!s || typeof s !== 'object' || s.v !== 2) s = {};
+    s.v = 2;
+    if (!s.lv || typeof s.lv !== 'object') s.lv = {};
+    if (!s.days || typeof s.days !== 'object') s.days = {};
+    if (typeof s.hints !== 'number') s.hints = 3;
+    if (typeof s.sound !== 'boolean') s.sound = true;
+    if (!Array.isArray(s.pend)) s.pend = [];
+    return s;
   }
-}
-const vibe = ms => { if (state.vibe && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* rien */ } };
-
-/* ================= écrans et fenêtres ================= */
-let current = 'load';
-function show(name) {
-  current = name;
-  for (const s of $$('.screen')) s.hidden = s.id !== 's-' + name;
-  if (name === 'carte') renderMap();
-  if (name === 'classement') renderRanks();
-  if (name === 'profil') renderProfile();
-  if (name === 'jeu') requestAnimationFrame(layout);
-}
-function openDialog(sel) { const d = $(sel); if (!d.open) d.showModal(); return d; }
-function closeDialog(sel) { const d = $(sel); if (d.open) d.close(); }
-function route() {
-  const h = location.hash.slice(1) || 'carte';
-  if (h === 'jeu') { if (game) show('jeu'); else location.replace('#carte'); return; }
-  if (current === 'jeu' && game && !game.over && !leaving) { history.pushState(null, '', '#jeu'); openDialog('#dQuit'); return; }
-  leaving = false;
-  show(['carte', 'classement', 'profil', 'aide'].includes(h) ? h : 'carte');
-}
-let leaving = false;
-const go = h => { if (location.hash === '#' + h) route(); else location.hash = '#' + h; };
-
-/* ================= dictionnaire ================= */
-let DICT = null;
-async function loadDict() {
-  const bar = $('#loadBar');
-  const r = await fetch('mots.txt?d=' + C.dict.slice(0, 12));
-  if (!r.ok) throw new Error('dictionnaire ' + r.status);
-  const total = +r.headers.get('content-length') || 1200000;
-  let text;
-  if (r.body && r.body.getReader) {
-    const reader = r.body.getReader(), parts = [];
-    let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value); got += value.length;
-      bar.style.width = Math.min(95, 8 + got / total * 87) + '%';
-    }
-    const all = new Uint8Array(got);
-    let o = 0;
-    for (const p of parts) { all.set(p, o); o += p.length; }
-    text = new TextDecoder().decode(all);
-  } else text = await r.text();
-  DICT = LW.parseDict(text);
-  bar.style.width = '100%';
-}
-
-/* ================= carte des niveaux ================= */
-function goalText(L, withMoves) {
-  let s;
-  switch (L.type) {
-    case 'mots': s = `Écris ${L.target} mots`; break;
-    case 'score': s = `Marque ${fmt(L.target)} points`; break;
-    case 'longs': s = L.target > 1 ? `Écris ${L.target} mots de ${L.len} lettres ou plus` : `Écris un mot de ${L.len} lettres ou plus`; break;
-    case 'or': s = `Utilise les ${L.target} lettres d’or dans des mots`; break;
-    default: s = 'Trouve le mot diamant';
+  function persist(sync) {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* stockage plein ou interdit */ }
+    if (sync) saveSoon();
   }
-  return fr(withMoves ? `${s}, en ${L.moves} coups.` : s);
-}
-function svgUse(id, cls = 'i') {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  s.setAttribute('class', cls); u.setAttribute('href', '#' + id); s.append(u);
-  return s;
-}
-function starsHtml(n, total = 3) { let h = ''; for (let k = 1; k <= total; k++) h += `<svg class="i${k <= n ? ' on' : ''}"><use href="#i-star"/></svg>`; return h; }
-function renderMap() {
-  $('#starsTotal').textContent = totalStars();
-  const path = $('#path'), max = Math.max(state.unlocked + 8, 20);
-  path.textContent = '';
-  for (let n = 1; n <= max; n++) {
-    const L = LW.level(n), info = state.levels[n], locked = n > state.unlocked;
-    const li = document.createElement('li');
-    li.className = `node t-${L.type}${locked ? ' locked' : ''}${n === state.unlocked ? ' current' : ''}`;
-    li.style.transform = `translateX(${Math.round(Math.sin(n * 0.9) * 105)}px)`;
-    const b = document.createElement('button');
-    b.type = 'button'; b.dataset.level = n;
-    b.setAttribute('aria-label', locked ? `Niveau ${n}, verrouillé` : `Niveau ${n} : ${goalText(L)}${info ? `, ${info.stars} étoile${info.stars > 1 ? 's' : ''}` : ''}`);
-    if (locked) b.append(svgUse('i-lock')); else b.textContent = n;
-    if (!locked) { const mk = document.createElement('span'); mk.className = 'mk'; mk.append(svgUse(ICON[L.type])); b.append(mk); }
-    const st = document.createElement('div');
-    st.className = 'st';
-    if (!locked) st.innerHTML = starsHtml(info ? info.stars : 0);
-    li.append(b, st);
-    path.append(li);
+  function totalStars() { var t = 0; Object.keys(state.lv).forEach(function (k) { t += state.lv[k].s || 0; }); return t; }
+  function levelsDone() { return Object.keys(state.lv).length; }
+  function nextLevel() {
+    for (var n = 1; n <= DATA.levels.length; n++) if (!state.lv[n]) return n;
+    return 0;
   }
-  $('#playNextT').textContent = `Jouer le niveau ${state.unlocked}`;
-  requestAnimationFrame(() => {
-    const cur = path.querySelector('.current');
-    if (cur) $('#pathWrap').scrollTop = cur.offsetTop - $('#pathWrap').clientHeight / 2 + 50;
-  });
-}
-let preview = 1;
-function openLevel(n) {
-  preview = n;
-  const L = LW.level(n), info = state.levels[n];
-  $('#dLevelT').textContent = `Niveau ${n}`;
-  $('#dLevelIcon').textContent = ''; $('#dLevelIcon').append(svgUse(ICON[L.type]));
-  $('#dLevelGoal').textContent = goalText(L, true);
-  $('#dLevelStars').innerHTML = starsHtml(info ? info.stars : 0);
-  $('#dLevelBest').textContent = info && info.best ? fr(`Ton meilleur score : ${fmt(info.best)} points`) : fr(`2 étoiles dès ${fmt(L.stars[0])} points, 3 étoiles dès ${fmt(L.stars[1])}.`);
-  $('#dLevelNote').textContent = session ? (player ? 'Partie classée.' : 'Choisis un pseudo dans ton profil pour apparaître au classement.') : 'Connecte-toi dans ton profil pour être classé.';
-  openDialog('#dLevel');
-}
+  function unlocked(n) { return n === 1 || !!state.lv[n] || !!state.lv[n - 1]; }
 
-/* ================= partie ================= */
-let game = null, ranked = null, busy = false, sel = -1, drag = null, view = [], cell = 40, hints = 3, idleT = 0, cursor = 40;
-let disp = null;
-const els = new Map();
-const board = () => $('#board');
-
-async function startLevel(n) {
-  closeDialog('#dLevel'); closeDialog('#dEnd');
-  if (n > state.unlocked) n = state.unlocked;
-  busy = true;
-  let seed = null;
-  ranked = null;
-  if (session && player && navigator.onLine) {
-    const r = await api('start', { level: n }, 4000);
-    if (r.status === 200 && r.seed && r.dict === C.dict) { seed = r.seed; ranked = { id: r.id }; }
-  }
-  if (!seed) { const a = new Uint8Array(12); crypto.getRandomValues(a); seed = [...a].map(x => x.toString(16).padStart(2, '0')).join(''); }
-  game = LW.newGame(DICT, n, seed);
-  hints = 3; sel = -1; cursor = 40;
-  disp = { score: 0, words: 0, nLong: 0, gold: 0 };
-  $('#lvlTitle').textContent = `Niveau ${n}`;
-  $('#tip').textContent = fr(ranked ? 'Partie classée : le serveur vérifiera ton score.' : session ? (player ? 'Hors connexion : cette partie ne sera pas classée.' : 'Choisis un pseudo dans ton profil pour être classé.') : 'Échange deux lettres voisines pour écrire un mot de 4 lettres ou plus.');
-  if (location.hash !== '#jeu') location.hash = '#jeu'; else show('jeu');
-  renderBoard(); renderHud(); renderDiamond();
-  busy = false;
-  armIdle();
-}
-
-/* --- grille --- */
-function layout() {
-  const wrap = $('#boardWrap');
-  if (!wrap.clientWidth) return;
-  const avail = Math.min(wrap.clientWidth - 16, wrap.clientHeight - 8, 560);
-  cell = Math.max(30, Math.floor(avail / 9));
-  board().style.setProperty('--cell', cell + 'px');
-  board().style.setProperty('--bw', cell * 9 + 'px');
-  view.forEach((id, i) => { const e = els.get(id); if (e) { e.style.transition = 'none'; place(e, i); } });
-  requestAnimationFrame(() => els.forEach(e => { e.style.transition = ''; }));
-}
-function place(e, i, row) {
-  const r = row ?? ((i / 9) | 0);
-  e._row = r;
-  e.style.transform = `translate(${(i % 9) * cell}px,${r * cell}px)`;
-}
-function paint(e, t, i) {
-  e.classList.toggle('v', LW.VOYELLES.includes(t.ch));
-  e.classList.toggle('gold', !!t.gold);
-  e.classList.toggle('sp1', t.sp === 1);
-  e.classList.toggle('sp2', t.sp === 2);
-  const f = e.firstChild;
-  f.children[0].textContent = t.ch;
-  f.children[1].textContent = LW.VAL[t.ch];
-  const k = f.querySelector('.k');
-  if (t.sp && !k) f.append(svgUse(t.sp === 1 ? 'i-bolt' : 'i-bomb', 'k'));
-  else if (t.sp && k) k.firstChild.setAttribute('href', t.sp === 1 ? '#i-bolt' : '#i-bomb');
-  else if (!t.sp && k) k.remove();
-  if (i !== undefined) e.setAttribute('aria-label', `${t.ch}, ligne ${((i / 9) | 0) + 1}, colonne ${(i % 9) + 1}${t.gold ? ', lettre d’or' : ''}${t.sp === 1 ? ', éclair' : t.sp === 2 ? ', bombe' : ''}`);
-}
-function makeTile(t) {
-  const e = document.createElement('button');
-  e.type = 'button'; e.className = 't'; e.dataset.id = t.id; e.tabIndex = -1;
-  const f = document.createElement('span');
-  f.className = 'f';
-  f.append(document.createElement('b'), document.createElement('small'));
-  e.append(f);
-  board().append(e);
-  els.set(t.id, e);
-  return e;
-}
-function renderBoard() {
-  board().textContent = ''; els.clear();
-  view = game.grid.map(t => t.id);
-  layout();
-  game.grid.forEach((t, i) => { const e = makeTile(t); paint(e, t, i); e.style.transition = 'none'; place(e, i); });
-  requestAnimationFrame(() => els.forEach(e => { e.style.transition = ''; }));
-  setCursor(cursor, false);
-}
-const elAt = i => els.get(view[i]);
-function select(i) {
-  if (sel >= 0 && elAt(sel)) elAt(sel).classList.remove('sel');
-  sel = i;
-  if (sel >= 0 && elAt(sel)) elAt(sel).classList.add('sel');
-}
-function setCursor(i, focus = true) {
-  const old = elAt(cursor);
-  if (old) old.tabIndex = -1;
-  cursor = Math.max(0, Math.min(80, i));
-  const e = elAt(cursor);
-  if (e) { e.tabIndex = 0; if (focus) e.focus({ preventScroll: true }); }
-}
-function clearHint() { for (const e of els.values()) e.classList.remove('hint'); }
-function armIdle() {
-  clearTimeout(idleT);
-  idleT = setTimeout(() => { if (game && !game.over && !busy && current === 'jeu') showHint(false); }, game && game.lvl.n <= 2 ? 6000 : 15000);
-}
-function showHint(paid) {
-  if (!game || game.over || busy) return;
-  const all = LW.validMoves(game.grid, DICT);
-  if (!all.length) return;
-  const [a, b] = all[Math.floor(Math.random() * all.length)];
-  clearHint();
-  elAt(a)?.classList.add('hint'); elAt(b)?.classList.add('hint');
-  if (paid) { hints--; renderHud(); }
-}
-
-async function animSwap(a, b) {
-  const ea = elAt(a), eb = elAt(b);
-  place(ea, b); place(eb, a);
-  [view[a], view[b]] = [view[b], view[a]];
-  await wait(175);
-}
-async function attempt(a, b) {
-  if (busy || !game || game.over || !LW.adjacent(a, b)) return;
-  busy = true; clearHint(); select(-1); clearTimeout(idleT);
-  await animSwap(a, b);
-  const res = LW.play(game, DICT, a, b);
-  if (!res.ok) {
-    sound('non'); vibe(40);
-    elAt(a)?.classList.add('nope'); elAt(b)?.classList.add('nope');
-    await animSwap(a, b);
-    await wait(160);
-    elAt(a)?.classList.remove('nope'); elAt(b)?.classList.remove('nope');
-    busy = false; armIdle();
-    return;
-  }
-  sound('swap');
-  renderHud(true);
-  for (const st of res.steps) await animStep(st);
-  disp = { score: game.score - game.bonus, words: game.words.length, nLong: game.nLong, gold: game.gold };
-  renderHud(); renderDiamond();
-  busy = false;
-  setCursor(cursor, false);
-  if (game.over) endGame(); else armIdle();
-}
-function fxAt(cells, cls, html) {
-  const bd = board(), fx = $('#fx');
-  let x = 0, y = 0;
-  for (const i of cells) { x += (i % 9) + 0.5; y += ((i / 9) | 0) + 0.5; }
-  const d = document.createElement('div');
-  d.className = cls; d.innerHTML = html;
-  d.style.left = bd.offsetLeft + x / cells.length * cell + 'px';
-  d.style.top = bd.offsetTop + y / cells.length * cell + 'px';
-  fx.append(d);
-  setTimeout(() => d.remove(), 1200);
-}
-async function animStep(st) {
-  if (st.shuffle) {
-    toast('Plus aucun mot possible : les lettres sont mélangées.');
-    await applyGrid(st.grid, true);
-    return;
-  }
-  const hit = [];
-  for (const w of st.words) for (const i of w.cells) { const e = elAt(i); if (e) { e.classList.add('hit'); hit.push(e); } }
-  for (const w of st.words) fxAt(w.cells, 'wordfx', `<b>${esc(w.text)}</b><small>+${fmt(w.pts)}</small>`);
-  if (st.chain > 1) {
-    const c = document.createElement('div');
-    c.className = 'combofx'; c.textContent = st.chain > 2 ? `Combo ×${st.chain} !` : 'Combo !';
-    $('#fx').append(c); setTimeout(() => c.remove(), 1000);
-    sound('combo', st.chain); vibe(25);
-  } else sound('mot');
-  disp.score += st.pts; disp.words += st.words.length;
-  if (game.lvl.type === 'longs') disp.nLong += st.words.filter(w => w.text.length >= game.lvl.len).length;
-  disp.gold += st.cleared.filter(i => elAt(i) && elAt(i).classList.contains('gold')).length;
-  renderHud();
-  await wait(330);
-  if (st.blasts.length) {
-    sound('boom'); vibe(60);
-    for (const b of st.blasts) {
-      const r = (b.i / 9) | 0, c = b.i % 9, d = document.createElement('div');
-      d.className = 'blastfx';
-      const size = b.sp === 2 ? 3 : 9;
-      if (b.sp === 2) { d.style.left = board().offsetLeft + (c - 1) * cell + 'px'; d.style.top = board().offsetTop + (r - 1) * cell + 'px'; d.style.width = d.style.height = size * cell + 'px'; }
-      else { d.style.left = board().offsetLeft + 'px'; d.style.top = board().offsetTop + r * cell + 'px'; d.style.width = 9 * cell + 'px'; d.style.height = cell + 'px'; }
-      $('#fx').append(d); setTimeout(() => d.remove(), 500);
-      if (b.sp === 1) { const v = document.createElement('div'); v.className = 'blastfx'; v.style.left = board().offsetLeft + c * cell + 'px'; v.style.top = board().offsetTop + 'px'; v.style.width = cell + 'px'; v.style.height = 9 * cell + 'px'; $('#fx').append(v); setTimeout(() => v.remove(), 500); }
-    }
-  }
-  for (const i of st.cleared) { const e = elAt(i); if (e) { e.classList.remove('hit'); e.classList.add('pop'); } }
-  for (const m of st.made) { const e = elAt(m.i); if (e) { e.classList.remove('hit'); e.classList.add('made'); } }
-  await wait(240);
-  for (const i of st.cleared) { const id = view[i], e = els.get(id); if (e) { e.remove(); els.delete(id); } view[i] = 0; }
-  for (const e of hit) e.classList.remove('hit');
-  if (st.reveal >= 0) { sound('reveal'); renderDiamond(st.reveal); }
-  await applyGrid(st.grid, false);
-  for (const e of els.values()) e.classList.remove('made');
-}
-/* Place chaque lettre selon la grille donnée : les lettres restantes tombent, les nouvelles arrivent d'en haut. */
-async function applyGrid(grid, shuffle) {
-  for (let c = 0; c < 9; c++) {
-    const fresh = [];
-    for (let r = 0; r < 9; r++) if (!els.has(grid[r * 9 + c].id)) fresh.push(r);
-    fresh.forEach(r => {
-      const t = grid[r * 9 + c], e = makeTile(t);
-      e.style.transition = 'none';
-      place(e, r * 9 + c, r - fresh.length - 0.4);
+  /* ================= mots et parties ================= */
+  var DATA = null, DICT = null, COMMON = null, graphs = {};
+  function fetchText(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }); }
+  function loadData() {
+    return Promise.all([
+      fetchText('mots.txt?d=' + C.dict.slice(0, 12)),
+      fetchText('courants.txt?d=' + C.common.slice(0, 12)),
+      fetchText('niveaux.txt?d=' + C.levels.slice(0, 12))
+    ]).then(function (t) {
+      DICT = LW.parseWords(t[0]);
+      COMMON = LW.parseWords(t[1]);
+      DATA = LW.parseLevels(t[2]);
     });
   }
-  board().offsetWidth;
-  let longest = 0;
-  grid.forEach((t, i) => {
-    const e = els.get(t.id);
-    paint(e, t, i);
-    const dist = Math.abs(((i / 9) | 0) - e._row);
-    const ms = shuffle ? 380 : dist ? Math.round(150 + 70 * Math.sqrt(dist)) : 0;
-    longest = Math.max(longest, ms);
-    e.style.transition = ms ? `transform ${ms}ms ${shuffle ? 'ease' : 'cubic-bezier(.3,1.35,.5,1)'}` : 'none';
-    place(e, i);
-  });
-  view = grid.map(t => t.id);
-  await wait(longest + 30);
-  for (const e of els.values()) e.style.transition = '';
-}
-
-/* --- tableau de bord --- */
-function renderHud(movesOnly) {
-  const g = game, L = g.lvl;
-  $('#movesVal').textContent = g.moves;
-  $('.hud-moves').classList.toggle('low', g.moves <= 3 && !g.over);
-  if (movesOnly) return;
-  $('#scoreVal').textContent = fmt(disp.score);
-  const top = L.stars[1];
-  $('#sbarFill').style.width = Math.min(100, disp.score / top * 100) + '%';
-  $('.sk.k1').hidden = L.type !== 'score';
-  $('.sk.k1').style.left = Math.min(98, L.target / top * 100) + '%';
-  $('.sk.k2').style.left = Math.min(98, L.stars[0] / top * 100) + '%';
-  const goal = $('#hudGoal');
-  goal.querySelector('use').setAttribute('href', '#' + ICON[L.type]);
-  $('#goalLbl').textContent = L.type === 'longs' ? `Mots de ${L.len}+` : LABEL[L.type];
-  let v;
-  switch (L.type) {
-    case 'mots': v = `${Math.min(disp.words, L.target)} / ${L.target}`; break;
-    case 'score': v = `${fmt(Math.min(disp.score, L.target))}`; break;
-    case 'longs': v = `${Math.min(disp.nLong, L.target)} / ${L.target}`; break;
-    case 'or': v = `${disp.gold} / ${g.goldTotal}`; break;
-    default: v = g.found ? 'Trouvé !' : 'À trouver';
+  function graph(L, full) {
+    var k = (full ? 'f' : 'c') + L;
+    if (!graphs[k]) graphs[k] = new LW.Graph(full ? DICT : COMMON, L);
+    return graphs[k];
   }
-  $('#goalVal').textContent = fr(v);
-  $('#hintN').textContent = hints;
-  $('#hintBtn').disabled = hints <= 0;
-}
-function renderDiamond(fresh = -1) {
-  const g = game;
-  for (const box of [$('#dSlots'), $('#gSlots')]) {
+  function today() { return LW.daily(DATA, LW.dayNumber(DATA, new Date())); }
+  /* un plus court chemin, par des mots courants si possible */
+  function solution(from, to, avoid) {
+    var L = from.length;
+    return graph(L).path(from, to, avoid) || graph(L, true).path(from, to, avoid);
+  }
+
+  /* ================= son ================= */
+  var actx = null;
+  function tone(f, t, d, type, vol) {
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'triangle';
+    o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.06, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + d + 0.02);
+  }
+  function sound(kind) {
+    if (!state.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      var t = actx.currentTime;
+      if (kind === 'write') tone(1500, t, 0.035, 'triangle', 0.02);
+      else if (kind === 'erase') tone(320, t, 0.09, 'sine', 0.03);
+      else if (kind === 'ok') { tone(523, t, 0.09); tone(784, t + 0.07, 0.13); }
+      else if (kind === 'bad') tone(165, t, 0.2, 'sawtooth', 0.035);
+      else if (kind === 'win') [523, 659, 784, 1047].forEach(function (f, i) { tone(f, t + i * 0.09, 0.24); });
+      else if (kind === 'hint') tone(880, t, 0.12, 'sine', 0.04);
+    } catch (e) { /* pas de son sur cet appareil */ }
+  }
+  function buzz() { try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) { /* rien */ } }
+
+  /* ================= navigation ================= */
+  var SCREENS = { accueil: 's-home', niveaux: 's-levels', jeu: 's-game', classement: 's-ranks', compte: 's-account' };
+  var stack = [], current = '', replacing = false;
+  function go(name) { if (location.hash.slice(1) === name) show(name); else location.hash = name; }
+  function back(parent) {
+    if (stack.length > 1 && stack[stack.length - 2] === parent) history.back();
+    else { replacing = true; location.replace('#' + parent); }
+  }
+  function route() {
+    var name = location.hash.slice(1);
+    if (!SCREENS[name] || (name === 'jeu' && !G)) {
+      name = 'accueil';
+      if (location.hash.slice(1) !== name) { replacing = true; location.replace('#' + name); return; }
+    }
+    if (replacing) { replacing = false; if (stack.length) stack[stack.length - 1] = name; else stack.push(name); }
+    else if (stack.length > 1 && stack[stack.length - 2] === name) stack.pop();
+    else if (stack[stack.length - 1] !== name) stack.push(name);
+    show(name);
+  }
+  function show(name) {
+    closeModal();
+    current = name;
+    $$('.screen').forEach(function (s) { s.classList.toggle('on', s.id === SCREENS[name]); });
+    if (!DATA) return;
+    if (name === 'accueil') renderHome();
+    else if (name === 'niveaux') renderLevels();
+    else if (name === 'jeu') renderGame();
+    else if (name === 'classement') renderRanks();
+    else if (name === 'compte') renderAccount();
+  }
+
+  /* ================= accueil ================= */
+  var DEMOS = [['VOIR', 'SOIR', 'SOIN'], ['MAIN', 'PAIN', 'PAIX'], ['BRAS', 'GRAS', 'GRIS'], ['LOUP', 'LOUE', 'ROUE'], ['CHAT', 'CHAR', 'CHER']];
+  var demoI = 0, demoT = 0;
+  function renderDemo(anim) {
+    var box = $('#demo-ladder');
+    if (!box) return;
+    var ok = DEMOS.filter(function (d) { return LW.check(DICT, d[0], d[2], d).ok; });
+    if (!ok.length) return;
+    var d = ok[demoI % ok.length];
     box.textContent = '';
-    g.diamond.split('').forEach((ch, i) => {
-      const s = document.createElement('span');
-      if (g.shown[i]) s.textContent = ch; else s.className = 'h';
-      if (i === fresh) s.classList.add('new');
-      box.append(s);
+    d.forEach(function (w, i) {
+      var pos = i ? LW.diff(d[i - 1], w) : -1;
+      var row = el('div', { class: 'demo-word' + (i === 1 ? ' p' : i === 2 ? ' t' : '') + (anim && i ? ' in' : '') });
+      for (var k = 0; k < w.length; k++) row.append(el('span', { class: k === pos ? 'u' : null }, w[k]));
+      box.append(row);
     });
   }
-  $('#dSlots').setAttribute('aria-label', `Mot diamant de ${g.diamond.length} lettres : ${g.diamond.split('').map((c, i) => (g.shown[i] ? c : 'caché')).join(', ')}`);
-  $('#guessBtn').disabled = g.found || g.over;
-  $('#guessBtn').textContent = g.found ? 'Trouvé !' : 'Deviner';
-}
-async function submitGuess(e) {
-  e.preventDefault();
-  if (!game || game.over || busy) return;
-  const w = LW.norm($('#gIn').value);
-  if (w.length !== game.diamond.length) { $('#gIn').classList.remove('shake'); void $('#gIn').offsetWidth; $('#gIn').classList.add('shake'); toast(`Le mot diamant a ${game.diamond.length} lettres.`, 'bad'); return; }
-  const r = LW.guess(game, w);
-  if (!r.ok) return;
-  if (r.correct) {
-    closeDialog('#dGuess');
-    sound('win'); vibe(80);
-    disp.score += r.pts;
-    toast(`Bravo, c’était ${game.diamond} ! +${r.bonus} coups et +${fmt(r.pts)} points.`, 'good', 4200);
-  } else {
-    sound('non'); vibe(40);
-    $('#gIn').classList.remove('shake'); void $('#gIn').offsetWidth; $('#gIn').classList.add('shake');
-    toast('Ce n’est pas ça : −1 coup.', 'bad');
-    $('#gIn').select();
+  function renderHome() {
+    var cur = state.cur, n = nextLevel();
+    $('#play-sub').textContent = cur && cur.mode === 'niveau' ? 'Reprendre le niveau ' + cur.n : n ? 'Niveau ' + n : 'Les 300 niveaux sont finis !';
+    var d = today(), rec = state.days[d.key];
+    if (rec && rec.m) { $('#daily-sub').textContent = 'Réussi en ' + plural(rec.m, 'coup', 'coups') + ', objectif ' + d.par; $('#daily-r').textContent = 'fait'; }
+    else { $('#daily-sub').textContent = d.a + ' → ' + d.b + ', objectif ' + d.par; $('#daily-r').textContent = cur && cur.mode === 'jour' && cur.n === d.day ? 'en cours' : ''; }
+    var lr = $('#levels-r'); lr.textContent = '';
+    lr.append(star(true), ' ' + totalStars());
+    $('#home-foot').textContent = session
+      ? (player ? 'Connecté : ' + player.pseudo + '. Ta progression est enregistrée en ligne.' : 'Connecté. Choisis un pseudo dans « Mon compte ».')
+      : 'Sans compte, ta progression reste sur ce téléphone. Connecte-toi pour la retrouver partout et entrer au classement.';
+    $('#acc-dot').hidden = !session;
+    renderSoundBtn();
+    renderDemo(false);
+    clearInterval(demoT);
+    demoT = setInterval(function () { if (current === 'accueil' && !document.hidden) { demoI++; renderDemo(true); } }, 4200);
   }
-  renderHud(); renderDiamond();
-  if (game.over) { closeDialog('#dGuess'); endGame(); }
-}
-
-/* --- fin de niveau --- */
-async function endGame() {
-  const g = game, n = g.lvl.n;
-  clearTimeout(idleT);
-  await wait(450);
-  if (g.won) {
-    const prev = state.levels[n] || { stars: 0, best: 0 };
-    state.levels[n] = { stars: Math.max(prev.stars, g.stars), best: Math.max(prev.best, g.score) };
-    state.unlocked = Math.max(state.unlocked, n + 1);
-    persist();
-    sound('win'); vibe([60, 40, 90]);
-  } else sound('lose');
-  $('#dEndT').textContent = fr(g.won ? ['Bravo !', 'Excellent !', 'Magnifique !'][g.stars - 1] : 'Plus de coups !');
-  $('#dEndStars').innerHTML = starsHtml(g.stars);
-  $('#dEndScore').textContent = fmt(g.score);
-  const L = g.lvl, p = LW.progress(g);
-  $('#dEndDetail').textContent = fr(g.won
-    ? (g.bonus ? `Objectif atteint avec ${g.moves} coup${g.moves > 1 ? 's' : ''} d’avance : +${fmt(g.bonus)} points.` : 'Objectif atteint au dernier coup !')
-    : L.type === 'diamant' ? `Le mot diamant était ${g.diamond}.` : `Objectif : ${goalText(L)}. Tu en étais à ${L.type === 'score' ? fmt(p[0]) : p[0]} sur ${L.type === 'score' ? fmt(p[1]) : p[1]}.`);
-  const seen = new Map();
-  for (const w of g.words) seen.set(w, (seen.get(w) || 0) + 1);
-  $('#dEndWords').innerHTML = [...seen.keys()].sort((a, b) => b.length - a.length || a.localeCompare(b)).slice(0, 40)
-    .map(w => `<span class="${w.length >= 6 ? 'long' : ''}">${esc(w)}${seen.get(w) > 1 ? ' ×' + seen.get(w) : ''}</span>`).join('');
-  $('#dEndNext').hidden = !g.won;
-  $('#dEndRank').textContent = fr(ranked ? 'Vérification du score par le serveur…' : !session ? 'Connecte-toi pour apparaître au classement.' : !player ? 'Choisis un pseudo pour apparaître au classement.' : 'Partie non classée (pas de connexion au début du niveau).');
-  openDialog('#dEnd');
-  if (ranked) {
-    const r = await api('submit', { id: ranked.id, log: g.log, score: g.score });
-    ranked = null;
-    if (r.status === 200) {
-      $('#dEndRank').textContent = fr(!r.won ? 'Partie vérifiée par le serveur.' : r.best > g.score ? `Score vérifié. Ton record sur ce niveau reste ${fmt(r.best)} points (${r.rank}${r.rank === 1 ? 're' : 'e'} place).` : `Score vérifié : ${r.rank}${r.rank === 1 ? 're' : 'e'} place sur ce niveau !`);
-    } else $('#dEndRank').textContent = fr(r.status === 0 ? 'Pas de connexion : score non envoyé.' : 'Le serveur n’a pas pu vérifier cette partie.');
+  function renderSoundBtn() {
+    var b = $('#btn-sound');
+    b.textContent = '';
+    b.append(icon(state.sound ? 'i-sound' : 'i-mute'));
+    b.setAttribute('aria-label', state.sound ? 'Couper le son' : 'Remettre le son');
   }
-}
 
-/* ================= serveur : comptes, sauvegarde, classements ================= */
-let auth = null, session = null, player = null, saveT = 0, signedFor = null, justSigned = location.search.includes('code=');
-async function api(op, body = {}, ms = 10000) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (session && auth) {
-    try { const { data } = await auth.getSession(); session = data.session; } catch { /* hors ligne */ }
-    if (session) headers.Authorization = 'Bearer ' + session.access_token;
+  /* ================= niveaux ================= */
+  function lettersOf(from, to) {
+    var s = new Set();
+    for (var n = from; n <= to; n++) s.add(DATA.levels[n - 1].a.length);
+    var l = Array.from(s).sort();
+    return (l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0]) + ' lettres';
   }
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
-  try {
-    const r = await fetch(C.fn, { method: 'POST', headers, body: JSON.stringify({ op, ...body }), signal: ctl.signal });
-    const j = await r.json().catch(() => ({}));
-    return { ...j, status: r.status };
-  } catch { return { status: 0 }; } finally { clearTimeout(t); }
-}
-function saveSoon() {
-  if (!session) return;
-  clearTimeout(saveT);
-  saveT = setTimeout(() => api('save', { data: state }), 1500);
-}
-function authUrlError() {
-  const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
-  const msg = q.get('error_description') || h.get('error_description');
-  if (msg) {
-    toast(/provider is not enabled|not enabled/i.test(msg) ? 'Cette connexion n’est pas encore activée sur le serveur.' : `Connexion refusée : ${msg.slice(0, 120)}`, 'bad', 6000);
-    history.replaceState(null, '', location.pathname + '#profil');
-  }
-}
-async function initAuth() {
-  try {
-    auth = new self.SupabaseAuth.AuthClient({
-      url: C.supabase + '/auth/v1', headers: { apikey: C.key }, storageKey: 'liloword-auth', storage: localStorage,
-      persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce'
-    });
-  } catch { auth = null; return; }
-  authUrlError();
-  auth.onAuthStateChange((ev, s) => {
-    session = s;
-    if (s && (ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION')) setTimeout(maybeSignedIn, 0);
-    if (ev === 'SIGNED_OUT') { player = null; signedFor = null; if (current === 'profil') renderProfile(); }
-  });
-  try { const { data } = await auth.getSession(); session = data.session; } catch { session = null; }
-  if (location.search.includes('code=')) history.replaceState(null, '', location.pathname + '#profil');
-  maybeSignedIn();
-}
-/* Une seule fois par compte : la session revient au démarrage, après Google/Facebook ou après le code e-mail. */
-function maybeSignedIn() {
-  if (!session || !session.user || signedFor === session.user.id) return;
-  signedFor = session.user.id;
-  const quiet = !justSigned;
-  justSigned = false;
-  onSignedIn(quiet);
-}
-async function onSignedIn(quiet) {
-  const r = await api('me');
-  if (r.status !== 200) { if (!quiet) toast('Connecté. Le serveur ne répond pas pour l’instant.'); return; }
-  player = r.player;
-  if (r.save) { state = merge(state, r.save); persist(false); }
-  saveSoon();
-  if (!quiet) toast('Connexion réussie !', 'good');
-  if (!player) openPseudo();
-  if (current === 'profil') renderProfile();
-  if (current === 'carte') renderMap();
-}
-async function signIn(provider) {
-  if (!auth) return toast('Connexion indisponible pour le moment.', 'bad');
-  const { error } = await auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
-  if (error) toast(`Connexion impossible : ${error.message}`, 'bad');
-}
-let emailTo = '';
-async function sendEmail(e) {
-  e.preventDefault();
-  const email = $('#eIn').value.trim();
-  $('#emErr').hidden = true;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('#emErr').textContent = 'Adresse e-mail invalide.'; $('#emErr').hidden = false; return; }
-  $('#eSend').disabled = true;
-  const { error } = await auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
-  $('#eSend').disabled = false;
-  if (error) { $('#emErr').textContent = fr(/rate|seconds/i.test(error.message) ? 'Trop de demandes : réessaie dans une minute.' : `Envoi impossible : ${error.message}`); $('#emErr').hidden = false; return; }
-  emailTo = email;
-  $('#fEmail').hidden = true; $('#fCode').hidden = false;
-  $('#codeMsg').textContent = fr(`E-mail envoyé à ${email}. Tape le code reçu, ou ouvre le lien dans l’e-mail.`);
-  $('#cIn').value = ''; $('#cIn').focus();
-}
-async function verifyCode(e) {
-  e.preventDefault();
-  const token = $('#cIn').value.replace(/\s/g, '');
-  if (!/^\d{6,10}$/.test(token)) { $('#emErr').textContent = 'Le code contient 6 chiffres ou plus.'; $('#emErr').hidden = false; return; }
-  justSigned = true;
-  const { error } = await auth.verifyOtp({ email: emailTo, token, type: 'email' });
-  if (error) { $('#emErr').textContent = fr('Code incorrect ou expiré.'); $('#emErr').hidden = false; return; }
-  closeDialog('#dEmail');
-}
-let avatarPick = 0;
-function openPseudo() {
-  $('#pIn').value = player ? player.pseudo : '';
-  avatarPick = player ? player.avatar : Math.floor(Math.random() * AVATARS.length);
-  $('#avatars').innerHTML = AVATARS.map((a, i) => `<button type="button" role="radio" aria-checked="${i === avatarPick}" data-av="${i}" aria-label="Avatar ${i + 1}">${a}</button>`).join('');
-  $('#pErr').hidden = true;
-  openDialog('#dPseudo');
-}
-async function savePseudo(e) {
-  e.preventDefault();
-  const pseudo = $('#pIn').value.trim();
-  if (!/^[\p{L}\p{N}_.-]{3,16}$/u.test(pseudo)) { $('#pErr').textContent = fr('De 3 à 16 caractères : lettres, chiffres, point, tiret ou tiret bas.'); $('#pErr').hidden = false; return; }
-  const r = await api('pseudo', { pseudo, avatar: avatarPick });
-  if (r.status !== 200) { $('#pErr').textContent = fr(r.error || 'Le serveur ne répond pas : réessaie.'); $('#pErr').hidden = false; return; }
-  player = { pseudo: r.pseudo, avatar: r.avatar };
-  closeDialog('#dPseudo');
-  toast(`Bienvenue, ${player.pseudo} !`, 'good');
-  if (current === 'profil') renderProfile();
-}
-function renderProfile() {
-  const box = $('#accountBox');
-  if (!session) {
-    box.innerHTML = `<h3>Compte</h3><p class="muted">${esc(fr('Connecte-toi pour apparaître au classement et retrouver ta progression sur un autre téléphone. Pas de mot de passe.'))}</p>
-      <div class="signin">
-        <button class="btn google" type="button" data-signin="google"><svg class="i"><use href="#i-google"/></svg>Continuer avec Google</button>
-        <button class="btn facebook" type="button" data-signin="facebook"><svg class="i"><use href="#i-facebook"/></svg>Continuer avec Facebook</button>
-        <button class="btn mail" type="button" data-signin="email"><svg class="i"><use href="#i-mail"/></svg>Continuer avec mon e-mail</button>
-      </div>`;
-  } else {
-    const u = session.user || {}, prov = (u.app_metadata && u.app_metadata.provider) || 'email';
-    const how = { google: 'Google', facebook: 'Facebook', email: 'e-mail' }[prov] || prov;
-    box.innerHTML = `<div class="acct"><span class="av">${player ? AVATARS[player.avatar] || '🙂' : '🙂'}</span><div><b>${esc(player ? player.pseudo : 'Sans pseudo')}</b><span class="muted small">${esc(fr(`Connecté avec ${how}${u.email ? ' · ' + u.email : ''}`))}</span></div></div>
-      <p class="muted small">${esc(fr('Ta progression est enregistrée en ligne : connecte-toi avec le même compte sur un autre téléphone pour la retrouver.'))}</p>
-      <div class="btns"><button class="btn ghost sm" type="button" id="pEdit">${player ? 'Changer de pseudo' : 'Choisir mon pseudo'}</button><button class="btn ghost sm" type="button" id="signOut">Se déconnecter</button></div>
-      <button class="link" type="button" id="delData">Supprimer mes données</button>`;
-  }
-  $('#optSound').checked = state.sound; $('#optVibe').checked = state.vibe;
-  const done = Object.keys(state.levels).length;
-  $('#progressTxt').textContent = fr(`Niveau ${state.unlocked} débloqué · ${done} niveau${done > 1 ? 'x' : ''} réussi${done > 1 ? 's' : ''} · ${totalStars()} étoile${totalStars() > 1 ? 's' : ''}.`);
-  $('#installBox').hidden = !installEvt;
-}
-
-/* --- classements --- */
-let rkLevel = 0, rkPick = 1;
-async function renderRanks() {
-  $('#rkAll').classList.toggle('on', !rkLevel); $('#rkLvl').classList.toggle('on', !!rkLevel);
-  $('#rkLvl').textContent = `Niveau ${rkPick}`; $('#rkLvlT').textContent = `Niveau ${rkPick}`;
-  $('#lvlPick').hidden = !rkLevel;
-  $('#ranks').textContent = ''; $('#ranksMsg').textContent = 'Chargement…'; $('#meRank').hidden = true;
-  const r = await api('top', rkLevel ? { level: rkPick } : {});
-  if (r.status !== 200) { $('#ranksMsg').textContent = fr('Classement indisponible : vérifie ta connexion.'); return; }
-  $('#ranksMsg').textContent = r.rows.length ? '' : fr(rkLevel ? 'Personne n’a encore de score classé sur ce niveau. À toi !' : 'Le classement est vide pour l’instant : sois le premier !');
-  $('#ranks').innerHTML = r.rows.map((x, i) => `<li class="${player && x.pseudo === player.pseudo ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="av">${AVATARS[x.avatar] || '🙂'}</span><span class="nm">${esc(x.pseudo)}</span><span class="sc">${fmt(x.score)}</span></li>`).join('');
-  if (r.mine) { $('#meRank').hidden = false; $('#meRank').innerHTML = `<span>${esc(fr('Ta place'))}</span><b>${r.mine.rank}${r.mine.rank === 1 ? 're' : 'e'} · ${fmt(r.mine.score)} pts</b>`; }
-  else if (!session) { $('#meRank').hidden = false; $('#meRank').innerHTML = `<span class="muted">${esc(fr('Connecte-toi pour être classé.'))}</span><button class="btn sm primary" type="button" data-go="profil">Me connecter</button>`; }
-}
-
-/* ================= installation et mises à jour ================= */
-let installEvt = null;
-function registerSW() {
-  if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js').then(reg => {
-    const ask = w => toastUpdate(w);
-    if (reg.waiting) ask(reg.waiting);
-    reg.addEventListener('updatefound', () => {
-      const w = reg.installing;
-      w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); });
-    });
-  }).catch(() => {});
-  let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && !(game && !game.over)) { reloaded = true; location.reload(); } });
-}
-function toastUpdate(w) {
-  const el = document.createElement('div');
-  el.className = 'toast good';
-  el.textContent = 'Une nouvelle version est prête. ';
-  const b = document.createElement('button');
-  b.className = 'link'; b.type = 'button'; b.textContent = 'Mettre à jour';
-  b.addEventListener('click', () => { w.postMessage('skipWaiting'); el.remove(); });
-  el.append(b);
-  $('#toasts').append(el);
-}
-
-/* ================= branchements ================= */
-function wire() {
-  addEventListener('hashchange', route);
-  addEventListener('resize', () => { if (current === 'jeu') layout(); });
-  document.addEventListener('click', e => {
-    const t = e.target.closest('button,[data-go]');
-    if (!t) return;
-    if (t.dataset.go) return go(t.dataset.go);
-    if (t.dataset.level) { const n = +t.dataset.level; if (n <= state.unlocked) openLevel(n); else toast(`Termine le niveau ${state.unlocked} pour débloquer la suite.`); return; }
-    if (t.hasAttribute('data-close')) return t.closest('dialog').close();
-    if (t.dataset.signin) { if (t.dataset.signin === 'email') { $('#fEmail').hidden = false; $('#fCode').hidden = true; $('#emErr').hidden = true; openDialog('#dEmail'); $('#eIn').focus(); } else signIn(t.dataset.signin); return; }
-    if (t.dataset.av) { avatarPick = +t.dataset.av; for (const b of $$('#avatars button')) b.setAttribute('aria-checked', String(b === t)); return; }
-    if (t.dataset.rk !== undefined) { rkLevel = +t.dataset.rk; renderRanks(); return; }
-    switch (t.id) {
-      case 'playNext': openLevel(state.unlocked); break;
-      case 'dLevelPlay': startLevel(preview); break;
-      case 'quitBtn': if (game && !game.over) openDialog('#dQuit'); else { leaving = true; go('carte'); } break;
-      case 'dQuitOk': closeDialog('#dQuit'); game = null; leaving = true; go('carte'); break;
-      case 'soundBtn': state.sound = !state.sound; persist(false); t.querySelector('use').setAttribute('href', state.sound ? '#i-sound' : '#i-mute'); toast(state.sound ? 'Sons activés.' : 'Sons coupés.'); break;
-      case 'guessBtn': if (game && !game.over && !game.found && !busy) { $('#gIn').value = ''; $('#gIn').maxLength = game.diamond.length; renderDiamond(); openDialog('#dGuess'); $('#gIn').focus(); } break;
-      case 'hintBtn': if (hints > 0) showHint(true); break;
-      case 'dEndNext': closeDialog('#dEnd'); startLevel(game.lvl.n + 1); break;
-      case 'dEndRetry': closeDialog('#dEnd'); startLevel(game.lvl.n); break;
-      case 'dEndMap': closeDialog('#dEnd'); game = null; leaving = true; go('carte'); break;
-      case 'pEdit': openPseudo(); break;
-      case 'signOut': auth.signOut().then(() => { session = null; player = null; signedFor = null; renderProfile(); toast('Déconnecté. Ta progression reste sur ce téléphone.'); }); break;
-      case 'delData': $('#dConfirmMsg').textContent = fr('Ton pseudo, tes scores et ta progression en ligne seront effacés. La progression sur ce téléphone reste.'); openDialog('#dConfirm'); break;
-      case 'dConfirmOk': closeDialog('#dConfirm'); api('delete').then(r => { if (r.status === 200) { auth.signOut(); session = null; player = null; signedFor = null; renderProfile(); toast('Tes données en ligne sont supprimées.', 'good'); } else toast('Suppression impossible pour le moment.', 'bad'); }); break;
-      case 'codeBack': $('#fEmail').hidden = false; $('#fCode').hidden = true; break;
-      case 'rkPrev': rkPick = Math.max(1, rkPick - 1); renderRanks(); break;
-      case 'rkNext': rkPick = Math.min(state.unlocked, rkPick + 1); renderRanks(); break;
-      case 'installBtn': if (installEvt) { installEvt.prompt(); installEvt = null; renderProfile(); } break;
-      case 'starsChip': toast(`${totalStars()} étoile${totalStars() > 1 ? 's' : ''} gagnée${totalStars() > 1 ? 's' : ''}.`); break;
+  function renderLevels() {
+    var list = $('#lv-list'), next = nextLevel(), total = 0, nextBtn = null;
+    list.textContent = '';
+    for (var from = 1; from <= DATA.levels.length; from += 50) {
+      var to = Math.min(DATA.levels.length, from + 49), got = 0, grid = el('div', { class: 'lv-grid' });
+      for (var n = from; n <= to; n++) {
+        var rec = state.lv[n], open = unlocked(n), st = el('span', { class: 'st', 'aria-hidden': 'true' });
+        if (rec) { got += rec.s; for (var k = 0; k < 3; k++) st.append(star(k < rec.s)); }
+        else if (!open) st.append(icon('i-lock', 'ic lk'));
+        var b = el('button', {
+          type: 'button', class: 'lv' + (rec ? ' done' : '') + (n === next ? ' next' : ''), 'data-level': n, disabled: !open,
+          'aria-label': 'Niveau ' + n + (rec ? ', ' + plural(rec.s, 'étoile', 'étoiles') : open ? '' : ', verrouillé')
+        }, el('span', { class: 'n' }, String(n)), st);
+        if (n === next) nextBtn = b;
+        grid.append(b);
+      }
+      total += got;
+      list.append(el('div', { class: 'lv-head' },
+        el('span', null, el('b', null, 'Chapitre ' + ((from - 1) / 50 + 1)), ' · ' + lettersOf(from, to)),
+        el('span', null, got + ' / ' + (to - from + 1) * 3)), grid);
     }
-  });
-  $('#fGuess').addEventListener('submit', submitGuess);
-  $('#fPseudo').addEventListener('submit', savePseudo);
-  $('#fEmail').addEventListener('submit', sendEmail);
-  $('#fCode').addEventListener('submit', verifyCode);
-  $('#gIn').addEventListener('input', () => { const v = LW.norm($('#gIn').value); if (v !== $('#gIn').value) $('#gIn').value = v; });
-  $('#optSound').addEventListener('change', () => { state.sound = $('#optSound').checked; persist(false); });
-  $('#optVibe').addEventListener('change', () => { state.vibe = $('#optVibe').checked; persist(false); });
-  $('#dEnd').addEventListener('cancel', e => e.preventDefault());
+    var t = $('#lv-total');
+    t.textContent = '';
+    t.append(star(true), ' ' + total);
+    if (nextBtn) setTimeout(function () { var sc = $('#lv-scroll'); sc.scrollTop = Math.max(0, nextBtn.offsetTop - sc.clientHeight / 2); }, 0);
+  }
 
-  /* grille : glisser une lettre vers sa voisine, ou toucher deux lettres voisines */
-  const bd = board();
-  bd.addEventListener('pointerdown', e => {
-    const t = e.target.closest('.t');
-    if (!t || busy || !game || game.over) return;
-    const idx = view.indexOf(+t.dataset.id);
-    if (idx < 0) return;
-    drag = { idx, x: e.clientX, y: e.clientY, moved: false };
-    try { bd.setPointerCapture(e.pointerId); } catch { /* rien */ }
-    sound('swap');
-  });
-  bd.addEventListener('pointermove', e => {
-    if (!drag || drag.moved) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < cell * 0.32) return;
-    drag.moved = true;
-    const i = drag.idx, r = (i / 9) | 0, c = i % 9;
-    let to = -1;
-    if (Math.abs(dx) > Math.abs(dy)) to = dx > 0 ? (c < 8 ? i + 1 : -1) : (c > 0 ? i - 1 : -1);
-    else to = dy > 0 ? (r < 8 ? i + 9 : -1) : (r > 0 ? i - 9 : -1);
-    drag = null;
-    select(-1);
-    if (to >= 0) attempt(i, to);
-  });
-  bd.addEventListener('pointerup', () => {
-    if (!drag) return;
-    const d = drag;
-    drag = null;
-    if (d.moved) return;
-    if (sel < 0) select(d.idx);
-    else if (sel === d.idx) select(-1);
-    else if (LW.adjacent(sel, d.idx)) { const a = sel; select(-1); attempt(a, d.idx); }
-    else select(d.idx);
-    setCursor(d.idx, false);
-  });
-  bd.addEventListener('pointercancel', () => { drag = null; });
-  bd.addEventListener('keydown', e => {
-    if (!game) return;
-    const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 }[e.key];
-    if (mv) {
-      e.preventDefault();
-      const n = cursor + mv;
-      if (n < 0 || n > 80 || (Math.abs(mv) === 1 && ((n / 9) | 0) !== ((cursor / 9) | 0))) return;
-      setCursor(n);
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      if (sel < 0) select(cursor);
-      else if (sel === cursor) select(-1);
-      else if (LW.adjacent(sel, cursor)) { const a = sel; select(-1); attempt(a, cursor); }
-      else select(cursor);
-    } else if (e.key === 'Escape') select(-1);
-  });
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (current === 'profil') renderProfile(); });
-}
+  /* ================= la partie ================= */
+  var G = null;
+  function newGame(mode, n, chain, t0) {
+    var p = mode === 'niveau' ? DATA.levels[n - 1] : LW.daily(DATA, n);
+    G = {
+      mode: mode, n: n, key: mode === 'jour' ? p.key : null, a: p.a, b: p.b, par: p.par, L: p.a.length,
+      chain: [p.a], changed: [-1], draft: p.a.split(''), sel: -1, hint: null, done: false, won: false, gaveUp: false,
+      t0: t0 || Date.now()
+    };
+    if (Array.isArray(chain)) {
+      for (var i = 1; i < chain.length; i++) {
+        var w = chain[i], pos = LW.diff(G.chain[G.chain.length - 1], w);
+        if (pos < 0 || !DICT.has(w) || G.chain.indexOf(w) >= 0 || w === G.b) break;
+        G.chain.push(w); G.changed.push(pos);
+      }
+      G.draft = G.chain[G.chain.length - 1].split('');
+    }
+    saveCur();
+  }
+  function saveCur() {
+    state.cur = G && !G.done ? { mode: G.mode, n: G.n, chain: G.chain.slice(), t0: G.t0 } : null;
+    persist(false);
+  }
+  function startLevel(n) {
+    if (!DATA.levels[n - 1]) return;
+    var c = state.cur && state.cur.mode === 'niveau' && state.cur.n === n ? state.cur : null;
+    newGame('niveau', n, c && c.chain, c && c.t0);
+    go('jeu');
+    if (!state.rules) { state.rules = true; persist(false); setTimeout(openRules, 250); }
+  }
+  function startDaily() {
+    var d = today(), c = state.cur && state.cur.mode === 'jour' && state.cur.n === d.day ? state.cur : null;
+    newGame('jour', d.day, c && c.chain, c && c.t0);
+    if (session && !c) api('start', { day: d.day });
+    go('jeu');
+  }
+  function last() { return G.chain[G.chain.length - 1]; }
+  function changedPos() { var b = last(); for (var i = 0; i < G.L; i++) if (G.draft[i] !== b[i]) return i; return -1; }
 
-async function init() {
-  wire();
-  $('#soundBtn use').setAttribute('href', state.sound ? '#i-sound' : '#i-mute');
-  registerSW();
-  initAuth();
-  try { await loadDict(); }
-  catch { $('#loadMsg').textContent = fr('Impossible de charger le dictionnaire : vérifie ta connexion puis recharge la page.'); return; }
-  if (!location.hash || location.hash === '#jeu') history.replaceState(null, '', location.pathname + location.search + '#carte');
-  route();
-}
-init();
+  function renderGame(o) {
+    o = o || {};
+    if (!G) return;
+    $('#s-game').style.setProperty('--L', String(G.L));
+    $('#g-title').textContent = G.mode === 'niveau' ? 'Niveau ' + G.n : 'Défi du jour';
+    var ch = $('#g-challenge');
+    ch.textContent = '';
+    ch.append('Passe de ', el('b', null, G.a), ' à ', el('b', null, G.b));
+    renderLadder(o.newRow);
+    renderCurrent(o.animPos);
+    renderTarget();
+    $('#g-moves').textContent = plural(G.chain.length - 1, 'coup', 'coups');
+    $('#g-goal').textContent = 'objectif ' + G.par;
+    $('#btn-undo').disabled = G.done || G.chain.length < 2;
+    $('#btn-hint').disabled = G.done;
+    $('#hint-count').textContent = String(state.hints);
+    renderKeys();
+    var sc = $('#g-scroll');
+    requestAnimationFrame(function () { sc.scrollTop = sc.scrollHeight; });
+  }
+  function rowEl(i, isNew) {
+    var w = G.chain[i];
+    var r = el('li', { class: 'row' + (i === 0 ? ' first' : '') + (isNew ? ' new' : ''), 'aria-label': (i ? 'Coup ' + i + ' : ' : 'Départ : ') + w });
+    if (i > 0) r.append(el('span', { class: 'n', 'aria-hidden': 'true' }, String(i)));
+    for (var k = 0; k < w.length; k++) r.append(el('span', { class: 'c' + (k === G.changed[i] ? ' u' : ''), 'aria-hidden': 'true' }, w[k]));
+    return r;
+  }
+  function renderLadder(newRow) {
+    var lad = $('#g-ladder'), upto = G.chain.length - 1;
+    lad.textContent = '';
+    for (var i = 0; i < upto; i++) lad.append(rowEl(i, newRow && i === upto - 1));
+  }
+  function renderCurrent(animPos) {
+    var cur = $('#g-current');
+    cur.textContent = '';
+    cur.hidden = G.won;
+    $('#g-gap').hidden = G.won;
+    if (G.won) return;
+    var b = last();
+    for (var i = 0; i < G.L; i++) {
+      var letter = G.draft[i], hinted = G.hint && G.hint.pos === i;
+      var cls = 'cell' + (i === G.sel ? ' sel' : '') + (letter !== b[i] ? ' changed' : '') + (letter === G.b[i] ? ' match' : '') + (hinted ? ' hint' : '');
+      var lab = 'Lettre ' + (i + 1) + ' : ' + letter + (letter === G.b[i] ? ', bien placée' : '') + (i === G.sel ? ', sélectionnée' : '') + (hinted ? ', à changer' : '');
+      var c = el('button', { type: 'button', class: cls, 'data-pos': i, 'aria-label': lab, 'aria-pressed': String(i === G.sel), disabled: G.done });
+      c.append(el('span', { class: 'l' + (i === animPos ? ' write' : '') }, letter));
+      cur.append(c);
+    }
+  }
+  function renderTarget() {
+    var t = $('#g-target');
+    t.textContent = '';
+    t.classList.toggle('won', G.won);
+    t.setAttribute('aria-label', 'Mot à atteindre : ' + G.b + (G.won ? ', atteint' : ''));
+    for (var i = 0; i < G.L; i++) t.append(el('span', { class: 'c', 'aria-hidden': 'true' }, G.b[i]));
+    var svg = document.createElementNS(SVGNS, 'svg'), p = document.createElementNS(SVGNS, 'path');
+    svg.setAttribute('class', 'circle');
+    svg.setAttribute('viewBox', '0 0 200 60');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    p.setAttribute('d', 'M26 37 C 9 20, 58 5, 104 6 C 150 7, 195 15, 192 32 C 189 50, 128 57, 86 55 C 44 53, 7 45, 12 29 C 15 19, 31 12, 48 9');
+    p.setAttribute('pathLength', '100');
+    svg.append(p);
+    t.append(svg);
+  }
+  function buildKeyboard() {
+    var k = $('#g-kbd');
+    k.textContent = '';
+    ['AZERTYUIOP', 'QSDFGHJKLM'].forEach(function (row) {
+      var r = el('div', { class: 'kbd-row' });
+      row.split('').forEach(function (c) { r.append(el('button', { type: 'button', class: 'key', 'data-k': c }, c)); });
+      k.append(r);
+    });
+    var r3 = el('div', { class: 'kbd-row' });
+    r3.append(el('button', { type: 'button', class: 'key wide', id: 'key-del', 'aria-label': 'Effacer' }, icon('i-bksp')));
+    'WXCVBN'.split('').forEach(function (c) { r3.append(el('button', { type: 'button', class: 'key', 'data-k': c }, c)); });
+    r3.append(el('button', { type: 'button', class: 'key ok', id: 'key-ok' }, 'Valider'));
+    k.append(r3);
+  }
+  function renderKeys() {
+    var off = !G || G.done;
+    $('#key-ok').disabled = off || changedPos() < 0;
+    $$('#g-kbd .key').forEach(function (b) { if (b.id !== 'key-ok') b.disabled = off; });
+  }
+
+  var noteT = 0;
+  function note(msg, good) {
+    var n = $('#g-note'), board = $('#g-board'), cur = $('#g-current');
+    n.textContent = msg;
+    n.classList.toggle('good', !!good);
+    var br = board.getBoundingClientRect(), top = 12;
+    if (!cur.hidden) {
+      var cr = cur.getBoundingClientRect();
+      top = cr.top - br.top - n.offsetHeight - 6;
+      if (top < 8) top = Math.min(cr.bottom - br.top + 6, br.height - n.offsetHeight - 44);
+    }
+    n.style.top = Math.max(8, top) + 'px';
+    n.style.bottom = 'auto';
+    n.classList.add('on');
+    clearTimeout(noteT);
+    noteT = setTimeout(function () { n.classList.remove('on'); }, 2800);
+  }
+  function hideNote() { clearTimeout(noteT); $('#g-note').classList.remove('on'); }
+  function shake() {
+    var c = $('#g-current');
+    c.classList.remove('shake');
+    void c.offsetWidth;
+    c.classList.add('shake');
+  }
+
+  function selectCell(i) {
+    if (!G || G.done) return;
+    G.sel = G.sel === i ? -1 : i;
+    hideNote();
+    renderCurrent();
+  }
+  function typeKey(k) {
+    if (!G || G.done) return;
+    if (G.sel < 0) {
+      var ch = changedPos();
+      if (ch < 0) { note('Touche d’abord la lettre à changer.'); return; }
+      G.sel = ch;
+    }
+    var b = last();
+    for (var i = 0; i < G.L; i++) if (i !== G.sel) G.draft[i] = b[i];   // une seule lettre change par coup
+    if (G.draft[G.sel] === k) { renderCurrent(); renderKeys(); return; }
+    G.draft[G.sel] = k;
+    hideNote();
+    sound('write');
+    renderCurrent(G.sel);
+    renderKeys();
+  }
+  function erase() {
+    if (!G || G.done) return;
+    var b = last(), pos = G.sel >= 0 && G.draft[G.sel] !== b[G.sel] ? G.sel : changedPos();
+    if (pos < 0) return;
+    var cell = $('#g-current [data-pos="' + pos + '"]');
+    if (cell) {
+      var sp = el('span', { class: 'sponge', 'aria-hidden': 'true' });
+      sp.style.left = cell.offsetLeft + 'px';
+      sp.style.top = (cell.offsetTop + cell.offsetHeight * 0.28) + 'px';
+      $('#g-current').append(sp);
+      setTimeout(function () { sp.remove(); }, 380);
+    }
+    sound('erase');
+    G.draft[pos] = b[pos];
+    G.sel = pos;
+    setTimeout(function () { if (G && !G.done) { renderCurrent(); renderKeys(); } }, 150);
+  }
+  function validate() {
+    if (!G || G.done) return;
+    var b = last(), w = G.draft.join(''), pos = LW.diff(b, w);
+    if (pos < 0) { note('Change une lettre, puis valide.'); return; }
+    if (!DICT.has(w)) { note('« ' + w + ' » n’est pas dans le dictionnaire.'); shake(); sound('bad'); buzz(); return; }
+    if (G.chain.indexOf(w) >= 0) { note('« ' + w + ' » est déjà écrit plus haut.'); shake(); sound('bad'); buzz(); return; }
+    G.chain.push(w);
+    G.changed.push(pos);
+    G.sel = -1;
+    G.hint = null;
+    hideNote();
+    if (w === G.b) { win(); return; }
+    saveCur();
+    sound('ok');
+    renderGame({ newRow: true, animPos: -1 });
+  }
+  function undo() {
+    if (!G || G.done || G.chain.length < 2) return;
+    G.chain.pop(); G.changed.pop();
+    G.draft = last().split('');
+    G.sel = -1; G.hint = null;
+    saveCur();
+    sound('erase');
+    renderGame();
+  }
+  function useHint() {
+    if (!G || G.done) return;
+    var b = last(), avoid = new Set(G.chain);
+    var path = solution(b, G.b, avoid);
+    if (!path) { note('Ce mot ne mène plus au but : annule le dernier coup.'); return; }
+    var next = path[1], pos = LW.diff(b, next);
+    if (G.hint && G.hint.word === next && G.hint.stage === 1) {
+      G.hint.stage = 2;
+      G.draft = b.split('');
+      G.draft[pos] = next[pos];
+      G.sel = pos;
+      sound('hint');
+      renderCurrent(pos); renderKeys();
+      note('Valide pour écrire « ' + next + ' ».', true);
+      return;
+    }
+    if (state.hints <= 0) { note('Plus d’indice : chaque niveau réussi en 3 étoiles en donne un.'); return; }
+    state.hints--;
+    persist(true);
+    G.hint = { word: next, pos: pos, stage: 1 };
+    G.draft = b.split('');
+    G.sel = pos;
+    sound('hint');
+    renderGame();
+    note('Change cette lettre. Touche encore l’ampoule pour la voir.', true);
+  }
+
+  function win() {
+    var g = G, moves = g.chain.length - 1, st = LW.stars(moves, g.par), gained = false;
+    g.done = true; g.won = true;
+    var secs = Math.round((Date.now() - g.t0) / 1000);
+    if (g.mode === 'niveau') {
+      var old = state.lv[g.n];
+      if (st === 3 && (!old || old.s < 3)) { state.hints = Math.min(9, state.hints + 1); gained = true; }
+      if (!old || moves < old.m) state.lv[g.n] = { m: moves, s: Math.max(st, old ? old.s : 0), c: g.chain.join(' ') };
+    } else {
+      var od = state.days[g.key];
+      if (!od || !od.m || moves < od.m) state.days[g.key] = { m: moves, t: od && od.t ? od.t : secs, c: g.chain.join(' ') };
+      trimDays();
+    }
+    state.cur = null;
+    persist(true);
+    sound('win');
+    renderGame();
+    var res = { g: g, moves: moves, stars: st, secs: secs, gained: gained, server: null };
+    var sent = submitResult(g);
+    setTimeout(function () { if (G === g) openEnd(res, sent); }, 950);
+  }
+  function trimDays() {
+    var keys = Object.keys(state.days).sort();
+    while (keys.length > 60) delete state.days[keys.shift()];
+  }
+  function pathEl(chain, opts) {
+    var p = el('div', { class: 'path', 'aria-label': chain.join(', ') });
+    chain.forEach(function (w, i) {
+      if (i) p.append(el('span', { class: 'arrow', 'aria-hidden': 'true' }, '→'));
+      p.append(el('span', { class: i === 0 ? 's' : i === chain.length - 1 && (!opts || !opts.open) ? 't' : 'p0', 'aria-hidden': 'true' }, w));
+    });
+    return p;
+  }
+  function openEnd(res, sent) {
+    var g = res.g;
+    openModal(function (sh) {
+      var title = res.moves < g.par ? 'Mieux que l’objectif !' : res.moves === g.par ? 'Parfait !' : 'Bravo !';
+      sh.append(el('h3', { id: 'm-title' }, title));
+      var bs = el('div', { class: 'big-stars', 'aria-label': plural(res.stars, 'étoile', 'étoiles') });
+      for (var k = 0; k < 3; k++) { var s = star(k < res.stars); if (k < res.stars) s.classList.add('pop'); bs.append(s); }
+      sh.append(bs);
+      var line = el('p', { class: 'line' }, 'En ', el('b', null, plural(res.moves, 'coup', 'coups')), ', objectif ' + g.par);
+      if (g.mode === 'jour') line.append(', en ' + duree(res.secs));
+      line.append('.');
+      sh.append(line, pathEl(g.chain));
+      if (res.moves > g.par) {
+        var best = solution(g.a, g.b);
+        if (best) { sh.append(el('p', { class: 'muted' }, 'Le chemin le plus court :')); sh.append(pathEl(best)); }
+      }
+      if (res.gained) sh.append(el('p', { class: 'muted' }, '3 étoiles : tu gagnes un indice.'));
+      var rank = el('p', { class: 'rank', id: 'end-rank' }, session ? 'Envoi du score…' : '');
+      if (!session) rank.append(el('button', { type: 'button', class: 'link soft', onclick: function () { closeModal(); go('compte'); } }, 'Connecte-toi pour garder tes scores en ligne et entrer au classement.'));
+      sh.append(rank);
+      var act = el('div', { class: 'actions' });
+      if (g.mode === 'niveau') {
+        var nx = g.n + 1;
+        if (nx <= DATA.levels.length) act.append(el('button', { type: 'button', class: 'btn go', onclick: function () { closeModal(); startLevel(nx); } }, 'Niveau suivant'));
+        act.append(el('div', { class: 'two' },
+          el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); startLevel(g.n); } }, 'Rejouer'),
+          el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, 'Niveaux')));
+      } else {
+        act.append(el('button', { type: 'button', class: 'btn go', onclick: function () { shareDaily(g, res); } }, icon('i-share'), 'Partager'));
+        act.append(el('div', { class: 'two' },
+          el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); rkTab = 'jour'; go('classement'); } }, 'Classement'),
+          el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, 'Accueil')));
+      }
+      sh.append(act);
+    });
+    if (sent) sent.then(function (r) {
+      var box = $('#end-rank');
+      if (!box) return;
+      if (!r) { box.textContent = 'Pas de réseau : le score sera envoyé plus tard.'; return; }
+      if (r.status !== 200) { box.textContent = r.error ? 'Score refusé : ' + r.error : 'Le serveur n’a pas pu enregistrer ce score.'; return; }
+      if (g.mode === 'jour') box.textContent = rankTxt(r.rank) + ' sur ' + r.count + ' aujourd’hui.';
+      else box.textContent = 'Classement des étoiles : ' + rankTxt(r.rank) + ' avec ' + r.stars + ' étoiles.';
+    });
+  }
+  function shareDaily(g, res) {
+    var stars = '';
+    for (var k = 0; k < 3; k++) stars += k < res.stars ? '★' : '☆';
+    var text = 'Liloword, défi du ' + dateLabel(g.key) + ' : ' + g.a + ' → ' + g.b + ' en ' + plural(res.moves, 'coup', 'coups') + ' (objectif ' + g.par + ') ' + stars;
+    if (navigator.share) { navigator.share({ title: 'Liloword', text: text, url: SITE }).catch(function () { /* partage annulé */ }); return; }
+    if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + SITE).then(function () { toast('Résultat copié : colle-le où tu veux.', 'good'); }, function () { toast(text); });
+    else toast(text);
+  }
+  function giveUp() {
+    var g = G;
+    if (!g || g.done) return;
+    g.done = true; g.gaveUp = true;
+    if (g.mode === 'jour' && !(state.days[g.key] && state.days[g.key].m)) state.days[g.key] = { gave: true };
+    state.cur = null;
+    persist(true);
+    renderGame();
+    var sol = solution(g.a, g.b);
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Une solution'));
+      if (sol) {
+        sh.append(el('p', { class: 'line' }, 'En ', el('b', null, plural(sol.length - 1, 'coup', 'coups')), ' :'));
+        sh.append(pathEl(sol));
+      }
+      sh.append(el('p', { class: 'muted' }, g.mode === 'jour' ? 'Cette partie ne compte pas pour le classement du jour.' : 'Le niveau n’est pas validé : rejoue-le pour avancer.'));
+      sh.append(el('div', { class: 'actions' }, el('div', { class: 'two' },
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); if (g.mode === 'niveau') startLevel(g.n); else startDaily(); } }, 'Rejouer'),
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, g.mode === 'niveau' ? 'Niveaux' : 'Accueil'))));
+    });
+  }
+  function leaveGame() { back(G && G.mode === 'niveau' ? 'niveaux' : 'accueil'); }
+  function openMore() {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, G.mode === 'niveau' ? 'Niveau ' + G.n : 'Défi du jour'));
+      sh.append(el('p', null, 'Passe de ' + G.a + ' à ' + G.b + ' : objectif ' + plural(G.par, 'coup', 'coups') + '.'));
+      sh.append(el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); var g = G; newGame(g.mode, g.n, null, g.mode === 'jour' ? g.t0 : null); renderGame(); } }, icon('i-retry'), 'Recommencer'),
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); confirmGiveUp(); } }, icon('i-flag'), 'Voir une solution'),
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); openRules(); } }, icon('i-help'), 'Comment jouer'),
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, icon('i-back'), 'Quitter (la partie est gardée)')));
+    });
+  }
+  function confirmGiveUp() {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Abandonner ?'));
+      sh.append(el('p', null, G.mode === 'jour' ? 'Tu verras une solution, mais le défi du jour ne comptera pas pour toi au classement.' : 'Tu verras une solution ; le niveau ne sera pas validé.'));
+      sh.append(el('div', { class: 'actions' }, el('div', { class: 'two' },
+        el('button', { type: 'button', class: 'btn small danger', onclick: function () { closeModal(); giveUp(); } }, 'Abandonner'),
+        el('button', { type: 'button', class: 'btn small', onclick: closeModal }, 'Continuer'))));
+    });
+  }
+  function openRules() {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Comment jouer'));
+      var ex = el('div', { class: 'ex', 'aria-hidden': 'true' }, el('span', { class: 'cellx' }), el('span', { class: 't' }, 'SOIN'));
+      'VOIR'.split('').forEach(function (c, i) { ex.firstChild.append(el('span', { class: c === 'SOIN'[i] ? 'm' : null }, c)); });
+      sh.append(el('ol', { class: 'rules' },
+        el('li', null, 'Touche la lettre à changer, tape la nouvelle lettre, puis ', el('b', null, 'Valider'), '.'),
+        el('li', null, 'Chaque mot doit être un vrai mot français, un prénom ou un nom. Les accents sont ignorés.'),
+        el('li', null, 'Arrive au mot en vert en un minimum de coups. L’objectif est le chemin le plus court avec des mots courants : avec des mots rares, on peut parfois le battre.'),
+        el('li', null, 'Un point vert sous une lettre veut dire qu’elle est déjà à sa place.', ex),
+        el('li', null, 'Objectif atteint : 3 étoiles. Jusqu’à 2 coups de plus : 2 étoiles. Au-delà : 1 étoile.'),
+        el('li', null, 'L’ampoule montre la lettre à changer ; touche-la une deuxième fois pour voir la nouvelle lettre. Chaque niveau réussi en 3 étoiles donne un indice.')));
+      sh.append(el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn go', onclick: closeModal }, 'C’est parti')));
+    });
+  }
+
+  /* ================= feuilles et petits mots ================= */
+  var modalLock = false;
+  function openModal(build, opts) {
+    var m = $('#modal'), sh = $('#sheet');
+    modalLock = !!(opts && opts.lock);
+    sh.textContent = '';
+    if (!modalLock) sh.append(el('button', { type: 'button', class: 'x', 'aria-label': 'Fermer', onclick: closeModal }, icon('i-close')));
+    build(sh);
+    m.classList.add('on');
+    sh.scrollTop = 0;
+    setTimeout(function () { sh.focus(); }, 0);
+  }
+  function closeModal() { modalLock = false; $('#modal').classList.remove('on'); }
+  var toastT = 0;
+  function toast(msg, kind, ms, action) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.className = 'toast on' + (kind ? ' ' + kind : '');
+    if (action) t.append(el('button', { type: 'button', onclick: action.run }, action.label));
+    clearTimeout(toastT);
+    if (ms !== 0) toastT = setTimeout(function () { t.classList.remove('on'); }, ms || 3400);
+  }
+
+  /* ================= serveur : comptes, sauvegarde, classements ================= */
+  var auth = null, session = null, player = null, saveT = 0, signedFor = null, justSigned = /[?&]code=/.test(location.search);
+  function api(op, body, ms) {
+    var headers = { 'Content-Type': 'application/json' };
+    var ready = session && auth ? auth.getSession().then(function (r) { session = r.data.session; }, function () { /* hors ligne */ }) : Promise.resolve();
+    return ready.then(function () {
+      if (session) headers.Authorization = 'Bearer ' + session.access_token;
+      var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms || 10000);
+      return fetch(C.fn, { method: 'POST', headers: headers, body: JSON.stringify(Object.assign({ op: op }, body || {})), signal: ctl.signal })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.status = r.status; return j; }); })
+        .catch(function () { return { status: 0 }; })
+        .then(function (j) { clearTimeout(t); return j; });
+    });
+  }
+  function saveSoon() {
+    if (!session) return;
+    clearTimeout(saveT);
+    saveT = setTimeout(function () { api('save', { data: { hints: state.hints, days: state.days } }); }, 1500);
+  }
+  function submitResult(g) {
+    var item = g.mode === 'niveau' ? { kind: 'niveau', n: g.n, chain: g.chain.slice() } : { kind: 'jour', day: g.n, chain: g.chain.slice() };
+    if (!session) return null;
+    return api('submit', item).then(function (r) {
+      if (r.status === 0 || r.status >= 500) { queue(item); return null; }
+      return r;
+    });
+  }
+  function queue(item) {
+    state.pend = state.pend.filter(function (p) { return !(p.kind === item.kind && p.n === item.n && p.day === item.day); });
+    state.pend.push(item);
+    if (state.pend.length > 50) state.pend.shift();
+    persist(false);
+  }
+  function flushPending() {
+    if (!session || !state.pend.length) return Promise.resolve();
+    var items = state.pend.slice();
+    state.pend = [];
+    persist(false);
+    return items.reduce(function (p, item) {
+      return p.then(function () { return api('submit', item).then(function (r) { if (r.status === 0 || r.status >= 500) queue(item); }); });
+    }, Promise.resolve());
+  }
+  function authUrlError() {
+    var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+    var msg = q.get('error_description') || h.get('error_description');
+    if (msg) {
+      toast(/not enabled/i.test(msg) ? 'Cette connexion n’est pas encore activée sur le serveur.' : 'Connexion refusée : ' + msg.slice(0, 120), 'bad', 6000);
+      history.replaceState(null, '', location.pathname + '#compte');
+    }
+  }
+  function initAuth() {
+    try {
+      auth = new self.SupabaseAuth.AuthClient({
+        url: C.supabase + '/auth/v1', headers: { apikey: C.key }, storageKey: 'liloword-auth', storage: localStorage,
+        persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce'
+      });
+    } catch (e) { auth = null; return Promise.resolve(); }
+    authUrlError();
+    auth.onAuthStateChange(function (ev, s) {
+      session = s;
+      if (s && (ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION')) setTimeout(maybeSignedIn, 0);
+      if (ev === 'SIGNED_OUT') { player = null; signedFor = null; refresh(); }
+    });
+    return auth.getSession().then(function (r) { session = r.data.session; }, function () { session = null; }).then(function () {
+      if (/[?&]code=/.test(location.search)) {
+        history.replaceState(null, '', location.pathname + '#compte');
+        if (DATA) { replacing = true; route(); }
+      }
+      maybeSignedIn();
+    });
+  }
+  /* une seule fois par compte : au démarrage, au retour de Google ou Facebook, ou après le code reçu par e-mail */
+  function maybeSignedIn() {
+    if (!session || !session.user || signedFor === session.user.id || !DATA) return;
+    signedFor = session.user.id;
+    var quiet = !justSigned;
+    justSigned = false;
+    onSignedIn(quiet);
+  }
+  function onSignedIn(quiet) {
+    api('me').then(function (r) {
+      if (r.status !== 200) { if (!quiet) toast('Connecté. Le serveur ne répond pas pour l’instant.'); return; }
+      player = r.player;
+      var srv = {};
+      (r.levels || []).forEach(function (x) {
+        srv[x[0]] = x;
+        var loc = state.lv[x[0]];
+        if (!loc || x[1] < loc.m || (x[1] === loc.m && x[2] > loc.s)) state.lv[x[0]] = { m: x[1], s: Math.max(x[2], loc ? loc.s : 0), c: x[3] };
+      });
+      var up = [];
+      Object.keys(state.lv).forEach(function (n) {
+        var loc = state.lv[n], s = srv[n];
+        if (loc.c && (!s || loc.m < s[1])) up.push([+n, loc.c]);
+      });
+      if (r.save && typeof r.save === 'object') {
+        if (typeof r.save.hints === 'number') state.hints = Math.max(state.hints, Math.min(9, r.save.hints));
+        if (r.save.days && typeof r.save.days === 'object') Object.keys(r.save.days).forEach(function (k) {
+          var a = state.days[k], b = r.save.days[k];
+          if (b && (!a || (b.m && (!a.m || b.m < a.m)))) state.days[k] = b;
+        });
+        trimDays();
+      }
+      persist(true);
+      var p = up.length ? api('batch', { levels: up.slice(0, 300) }) : Promise.resolve(null);
+      p.then(function () { return flushPending(); });
+      if (!quiet) toast(player ? 'Re-bonjour, ' + player.pseudo + ' !' : 'Connexion réussie !', 'good');
+      if (!player) openPseudo();
+      refresh();
+    });
+  }
+  function refresh() {
+    if (!DATA) return;
+    if (current === 'accueil') renderHome();
+    else if (current === 'compte') renderAccount();
+    else if (current === 'niveaux') renderLevels();
+    else if (current === 'classement') renderRanks();
+  }
+  function signIn(provider) {
+    if (!auth) { toast('Connexion indisponible pour le moment.', 'bad'); return; }
+    justSigned = true;
+    auth.signInWithOAuth({ provider: provider, options: { redirectTo: location.origin + location.pathname } }).then(function (r) {
+      if (r.error) toast('Connexion impossible : ' + r.error.message, 'bad', 6000);
+    });
+  }
+  function openEmail() {
+    if (!auth) { toast('Connexion indisponible pour le moment.', 'bad'); return; }
+    var emailTo = '';
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Connexion par e-mail'));
+      var step1 = el('form', { novalidate: true },
+        el('p', null, 'On t’envoie un code. Pas de mot de passe à retenir.'),
+        el('div', { class: 'field' }, el('label', { for: 'em-in' }, 'Ton adresse e-mail'),
+          el('input', { id: 'em-in', type: 'email', autocomplete: 'email', inputmode: 'email', required: true, maxlength: '200' })),
+        el('p', { class: 'err', id: 'em-err' }),
+        el('button', { type: 'submit', class: 'btn go', id: 'em-send' }, 'Recevoir le code'));
+      var step2 = el('form', { novalidate: true, hidden: true },
+        el('p', { id: 'code-msg' }),
+        el('div', { class: 'field' }, el('label', { for: 'code-in' }, 'Code reçu'),
+          el('input', { id: 'code-in', class: 'code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '10' })),
+        el('p', { class: 'err', id: 'code-err' }),
+        el('button', { type: 'submit', class: 'btn go', id: 'code-ok' }, 'Valider'),
+        el('p', null, el('button', { type: 'button', class: 'link soft', onclick: function () { step2.hidden = true; step1.hidden = false; } }, 'Changer d’adresse')));
+      step1.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var email = $('#em-in').value.trim(), err = $('#em-err');
+        err.textContent = '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Adresse e-mail invalide.'; return; }
+        $('#em-send').disabled = true;
+        auth.signInWithOtp({ email: email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } }).then(function (r) {
+          $('#em-send').disabled = false;
+          if (r.error) { err.textContent = /rate|seconds/i.test(r.error.message) ? 'Trop de demandes : réessaie dans une minute.' : 'Envoi impossible : ' + r.error.message; return; }
+          emailTo = email;
+          step1.hidden = true; step2.hidden = false;
+          $('#code-msg').textContent = 'E-mail envoyé à ' + email + '. Tape le code reçu, ou ouvre le lien de l’e-mail sur ce téléphone.';
+          $('#code-in').value = '';
+          $('#code-in').focus();
+        });
+      });
+      step2.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var token = $('#code-in').value.replace(/\s/g, ''), err = $('#code-err');
+        err.textContent = '';
+        if (!/^\d{6,10}$/.test(token)) { err.textContent = 'Le code contient 6 chiffres ou plus.'; return; }
+        $('#code-ok').disabled = true;
+        justSigned = true;
+        auth.verifyOtp({ email: emailTo, token: token, type: 'email' }).then(function (r) {
+          $('#code-ok').disabled = false;
+          if (r.error) { justSigned = false; err.textContent = 'Code incorrect ou expiré.'; return; }
+          closeModal();
+        });
+      });
+      sh.append(step1, step2);
+      setTimeout(function () { $('#em-in').focus(); }, 50);
+    });
+  }
+  function openPseudo() {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Ton pseudo'));
+      var f = el('form', { novalidate: true },
+        el('p', null, 'C’est le nom qui apparaîtra dans les classements.'),
+        el('div', { class: 'field' }, el('label', { for: 'ps-in' }, 'Pseudo (3 à 16 caractères)'),
+          el('input', { id: 'ps-in', type: 'text', maxlength: '16', autocomplete: 'nickname', autocapitalize: 'off', spellcheck: 'false', value: player ? player.pseudo : '' })),
+        el('p', { class: 'err', id: 'ps-err' }),
+        el('button', { type: 'submit', class: 'btn go', id: 'ps-ok' }, 'Valider'));
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var pseudo = $('#ps-in').value.trim(), err = $('#ps-err');
+        err.textContent = '';
+        if (!/^[\p{L}\p{N}_.-]{3,16}$/u.test(pseudo)) { err.textContent = 'De 3 à 16 caractères : lettres, chiffres, point, tiret ou tiret bas.'; return; }
+        $('#ps-ok').disabled = true;
+        api('pseudo', { pseudo: pseudo }).then(function (r) {
+          $('#ps-ok').disabled = false;
+          if (r.status !== 200) { err.textContent = r.error || 'Le serveur ne répond pas : réessaie.'; return; }
+          player = { pseudo: r.pseudo };
+          closeModal();
+          toast('Bienvenue, ' + player.pseudo + ' !', 'good');
+          refresh();
+        });
+      });
+      sh.append(f);
+      setTimeout(function () { $('#ps-in').focus(); }, 50);
+    });
+  }
+  var installEvt = null;
+  function renderAccount() {
+    var box = $('#acc-box');
+    box.textContent = '';
+    var prog = el('p', { class: 'acct-line' }, 'Progression : ', el('b', null, plural(levelsDone(), 'niveau', 'niveaux')), ', ', el('b', null, plural(totalStars(), 'étoile', 'étoiles')), ', ' + plural(state.hints, 'indice', 'indices') + '.');
+    if (!session) {
+      box.append(el('h3', { class: 'h-board' }, 'Mon compte'),
+        el('p', { class: 'sub-board' }, 'Connecte-toi pour retrouver ta progression sur un autre téléphone et entrer au classement. Pas de mot de passe : un pseudo suffit.'),
+        el('div', { class: 'stack' },
+          el('button', { type: 'button', class: 'btn', 'data-signin': 'google' }, 'Continuer avec Google'),
+          el('button', { type: 'button', class: 'btn', 'data-signin': 'facebook' }, 'Continuer avec Facebook'),
+          el('button', { type: 'button', class: 'btn', 'data-signin': 'email' }, icon('i-mail'), 'Recevoir un code par e-mail')),
+        prog,
+        el('p', { class: 'foot-note' }, 'Sans compte, ta progression reste sur ce téléphone.'));
+    } else {
+      var u = session.user || {}, prov = (u.app_metadata && u.app_metadata.provider) || 'email';
+      var how = { google: 'Google', facebook: 'Facebook', email: 'e-mail' }[prov] || prov;
+      box.append(el('h3', { class: 'h-board' }, player ? player.pseudo : 'Sans pseudo'),
+        el('p', { class: 'sub-board' }, 'Connecté avec ' + how + (u.email ? ' · ' + u.email : '') + '. Ta progression est enregistrée en ligne : connecte-toi avec le même compte sur un autre téléphone pour la retrouver.'),
+        prog,
+        el('div', { class: 'stack' },
+          el('button', { type: 'button', class: 'btn', id: 'acc-pseudo' }, icon('i-pencil'), player ? 'Changer de pseudo' : 'Choisir mon pseudo'),
+          el('button', { type: 'button', class: 'btn', id: 'acc-out' }, icon('i-out'), 'Se déconnecter')),
+        el('p', null, el('button', { type: 'button', class: 'link', id: 'acc-del' }, 'Supprimer mes données')));
+    }
+    if (installEvt) box.append(el('div', { class: 'stack' }, el('button', { type: 'button', class: 'btn primary', id: 'acc-install' }, icon('i-down'), 'Installer l’appli')));
+  }
+  function signOut() {
+    if (!auth) return;
+    auth.signOut().then(function () { session = null; player = null; signedFor = null; toast('Déconnecté. Ta progression reste sur ce téléphone.'); refresh(); });
+  }
+  function confirmDelete() {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Supprimer mes données ?'));
+      sh.append(el('p', null, 'Ton pseudo, tes scores et ta progression en ligne seront effacés, et tu disparaîtras des classements. Sur ce téléphone, ta progression reste.'));
+      sh.append(el('div', { class: 'actions' }, el('div', { class: 'two' },
+        el('button', { type: 'button', class: 'btn small danger', id: 'del-ok', onclick: function () {
+          this.disabled = true;
+          api('delete').then(function (r) {
+            closeModal();
+            if (r.status !== 200) { toast('Suppression impossible pour le moment : réessaie.', 'bad'); return; }
+            toast('Tes données en ligne sont supprimées.', 'good');
+            signOut();
+          });
+        } }, 'Supprimer'),
+        el('button', { type: 'button', class: 'btn small', onclick: closeModal }, 'Annuler'))));
+    });
+  }
+
+  /* --- classements --- */
+  var rkTab = 'jour', rkSeq = 0;
+  function renderRanks() {
+    var d = today(), seq = ++rkSeq, list = $('#rk-list'), msg = $('#rk-msg'), me = $('#rk-me');
+    $('#tab-day').setAttribute('aria-selected', String(rkTab === 'jour'));
+    $('#tab-stars').setAttribute('aria-selected', String(rkTab === 'etoiles'));
+    $('#rk-sub').textContent = rkTab === 'jour'
+      ? 'Défi du ' + dateLabel(d.key) + ' : ' + d.a + ' → ' + d.b + '. Le moins de coups gagne ; à égalité, le plus rapide.'
+      : 'Toutes les étoiles gagnées dans les niveaux.';
+    list.textContent = '';
+    msg.textContent = 'Chargement…';
+    me.hidden = true;
+    api('top', rkTab === 'jour' ? { board: 'jour', day: d.day } : { board: 'etoiles' }).then(function (r) {
+      if (seq !== rkSeq || current !== 'classement') return;
+      if (r.status !== 200) { msg.textContent = 'Classement indisponible : vérifie ta connexion.'; return; }
+      msg.textContent = r.rows.length ? '' : rkTab === 'jour' ? 'Personne n’a encore réussi le défi du jour. À toi !' : 'Le classement est vide pour l’instant : sois le premier !';
+      r.rows.forEach(function (x, i) {
+        var v = rkTab === 'jour'
+          ? el('span', { class: 'v' }, plural(x.moves, 'coup', 'coups'), x.secs !== null && x.secs !== undefined ? el('small', null, ' · ' + duree(x.secs)) : null)
+          : el('span', { class: 'v' }, star(true), ' ' + x.stars, el('small', null, ' · ' + plural(x.levels, 'niveau', 'niveaux')));
+        list.append(el('li', { class: 'rk' + (i < 3 ? ' top' : '') + (player && x.pseudo === player.pseudo ? ' me' : '') },
+          el('span', { class: 'p' }, String(i + 1)), el('span', { class: 'nm' }, x.pseudo), v));
+      });
+      me.textContent = '';
+      if (r.mine) {
+        me.hidden = false;
+        me.append(el('span', null, 'Ta place : ' + rankTxt(r.mine.rank)),
+          el('span', null, rkTab === 'jour' ? plural(r.mine.moves, 'coup', 'coups') : plural(r.mine.stars, 'étoile', 'étoiles')));
+      } else if (!session) {
+        me.hidden = false;
+        me.append(el('span', null, 'Connecte-toi pour être classé.'), el('button', { type: 'button', class: 'btn small primary', onclick: function () { go('compte'); } }, 'Me connecter'));
+      } else if (!player) {
+        me.hidden = false;
+        me.append(el('span', null, 'Choisis un pseudo pour apparaître.'), el('button', { type: 'button', class: 'btn small primary', onclick: openPseudo }, 'Pseudo'));
+      }
+    });
+  }
+
+  /* ================= installation et mises à jour ================= */
+  function registerSW() {
+    if (!('serviceWorker' in navigator)) return;
+    var asked = false;
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      var ask = function (w) { toast('Une nouvelle version est prête.', 'good', 0, { label: 'Mettre à jour', run: function () { asked = true; w.postMessage('skipWaiting'); $('#toast').classList.remove('on'); } }); };
+      if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
+      reg.addEventListener('updatefound', function () {
+        var w = reg.installing;
+        if (w) w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); });
+      });
+    }).catch(function () { /* pas de mise en cache */ });
+    // on ne recharge que si le joueur a demandé la mise à jour (pas à la première installation, ni en pleine partie)
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (asked && !reloaded) { reloaded = true; location.reload(); } });
+  }
+
+  /* ================= branchements ================= */
+  function wire() {
+    addEventListener('hashchange', route);
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest('button');
+      if (!t || t.disabled) return;
+      if (t.dataset.k) { typeKey(t.dataset.k); return; }
+      if (t.dataset.pos !== undefined && t.classList.contains('cell')) { selectCell(+t.dataset.pos); return; }
+      if (t.dataset.level) { startLevel(+t.dataset.level); return; }
+      if (t.dataset.back) { back(t.dataset.back); return; }
+      if (t.dataset.signin) { if (t.dataset.signin === 'email') openEmail(); else signIn(t.dataset.signin); return; }
+      switch (t.id) {
+        case 'key-ok': validate(); break;
+        case 'key-del': erase(); break;
+        case 'btn-undo': undo(); break;
+        case 'btn-hint': useHint(); break;
+        case 'btn-more': openMore(); break;
+        case 'btn-leave': leaveGame(); break;
+        case 'btn-play': {
+          var c = state.cur;
+          if (c && c.mode === 'niveau') startLevel(c.n);
+          else { var n = nextLevel(); if (n) startLevel(n); else go('niveaux'); }
+          break;
+        }
+        case 'btn-daily': startDaily(); break;
+        case 'btn-levels': go('niveaux'); break;
+        case 'btn-ranks': go('classement'); break;
+        case 'btn-rules': openRules(); break;
+        case 'btn-account': go('compte'); break;
+        case 'btn-sound': state.sound = !state.sound; persist(false); renderSoundBtn(); if (state.sound) sound('ok'); break;
+        case 'tab-day': rkTab = 'jour'; renderRanks(); break;
+        case 'tab-stars': rkTab = 'etoiles'; renderRanks(); break;
+        case 'acc-pseudo': openPseudo(); break;
+        case 'acc-out': signOut(); break;
+        case 'acc-del': confirmDelete(); break;
+        case 'acc-install': installEvt.prompt(); installEvt.userChoice.finally(function () { installEvt = null; renderAccount(); }); break;
+      }
+    });
+    $('#modal').addEventListener('click', function (e) { if (e.target === e.currentTarget && !modalLock) closeModal(); });
+    document.addEventListener('keydown', function (e) {
+      if ($('#modal').classList.contains('on')) { if (e.key === 'Escape' && !modalLock) closeModal(); return; }
+      if (current !== 'jeu' || !G || e.ctrlKey || e.metaKey || e.altKey) return;
+      var tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT') return;
+      var k = e.key;
+      if (/^[a-zA-Z]$/.test(k)) { typeKey(k.toUpperCase()); e.preventDefault(); }
+      else if (k === 'Backspace' || k === 'Delete') { erase(); e.preventDefault(); }
+      else if (k === 'Enter') { validate(); e.preventDefault(); }
+      else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+        if (G.done) return;
+        var s = G.sel < 0 ? (k === 'ArrowLeft' ? G.L : -1) : G.sel;
+        G.sel = (s + (k === 'ArrowLeft' ? -1 : 1) + G.L) % G.L;
+        renderCurrent();
+        e.preventDefault();
+      }
+    });
+    addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; if (current === 'compte') renderAccount(); });
+    addEventListener('online', function () { flushPending(); });
+  }
+
+  function init() {
+    buildKeyboard();
+    wire();
+    registerSW();
+    var authReady = self.SupabaseAuth ? initAuth() : Promise.resolve();
+    loadData().then(function () {
+      if (state.cur && state.cur.mode === 'jour' && state.cur.n !== today().day) { state.cur = null; persist(false); }
+      route();
+      return authReady;
+    }).then(function () { maybeSignedIn(); }).catch(function (e) {
+      console.error(e);
+      toast('Impossible de charger les mots. Vérifie ta connexion, puis recharge la page.', 'bad', 0, { label: 'Recharger', run: function () { location.reload(); } });
+    });
+  }
+  /* accès en lecture pour les tests automatiques */
+  self.LILOAPP = { game: function () { return G; }, state: function () { return state; }, dict: function () { return DICT; }, data: function () { return DATA; }, solution: solution, screen: function () { return current; } };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
