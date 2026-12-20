@@ -64,5 +64,5 @@ SOFTWARE.
    https://github.com/hermitdave/FrequencyWords
    https://creativecommons.org/licenses/by-sa/4.0/
 
-5. Polices : Patrick Hand (Patrick Wagesreiter) et Atkinson Hyperlegible (Braille Institute of America),
-   SIL Open Font License 1.1 (voir fonts/OFL-PatrickHand.txt et fonts/OFL-AtkinsonHyperlegible.txt).
+5. Polices : Fredoka (The Fredoka Project Authors) et Atkinson Hyperlegible (Braille Institute of America),
+   SIL Open Font License 1.1 (voir fonts/OFL-Fredoka.txt et fonts/OFL-AtkinsonHyperlegible.txt).

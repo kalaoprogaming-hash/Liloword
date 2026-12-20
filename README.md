@@ -1,6 +1,6 @@
 # Liloword
 
-Jeu de mots en application web installable (PWA), dans le style de Passe-Mot : une **ardoise blanche dans un cadre en bois**, des lettres écrites à la main et un clavier AZERTY posé sur la table. On passe d'un mot à un autre en **changeant une seule lettre à la fois** : « Passe de VOIR à SOIN » → VOIR, SOIR, SOIN.
+Jeu de mots en application web installable (PWA), en **style Bonbons** : chaque lettre est un bonbon brillant (toujours la même couleur pour une même lettre), sur un ciel bleu, avec confettis à chaque victoire. On passe d'un mot à un autre en **changeant une seule lettre à la fois** : « Passe de VOIR à SOIN » → VOIR, SOIR, SOIN.
 
 **Jouer : https://kalaoprogaming-hash.github.io/Liloword/**
 
@@ -8,11 +8,12 @@ Jeu de mots en application web installable (PWA), dans le style de Passe-Mot : u
 
 - Touche la lettre à changer, tape la nouvelle lettre, puis **Valider**. Un seul changement par coup.
 - Chaque étape doit être un mot du dictionnaire : mots français (conjugaisons et pluriels compris), **prénoms** et **noms de famille**. Les accents ne comptent pas. On ne repasse pas par un mot déjà écrit.
-- Un **point vert** sous une lettre : elle est déjà à sa place dans le mot à atteindre (écrit en vert).
+- Une **étoile** sur un bonbon : la lettre est déjà à sa place dans le mot à atteindre (les bulles vertes).
 - **Objectif** : le plus court chemin en ne passant que par des mots courants. Avec des mots rares, on peut parfois faire mieux.
 - Étoiles : objectif atteint = 3 ; jusqu'à 2 coups de plus = 2 ; au-delà = 1.
-- **Indices** (ampoule) : une première touche montre la lettre à changer, une deuxième écrit la nouvelle lettre. 3 au départ, +1 à chaque niveau réussi pour la première fois en 3 étoiles (9 au plus).
-- **300 niveaux** en 6 chapitres, de 4 à 6 lettres, de plus en plus longs (objectif de 2 à 8 coups). Le niveau 1 est VOIR → SOIN.
+- **Indices** (ampoule) : une première touche montre la lettre à changer, une deuxième écrit la nouvelle lettre. 3 au départ, +1 à chaque niveau réussi pour la première fois en 3 étoiles, +1 par coffre ouvert (15 au plus).
+- **1 000 niveaux** sur une **carte de 20 mondes** de 50 niveaux (Village Bonbon, Plage Sucrée… Royaume Étoile), de 4 à 6 lettres, de plus en plus longs (objectif de 2 à 9 coups). Le niveau 1 est VOIR → SOIN. Un **coffre tous les 10 niveaux** (+1 indice, une seule fois). La carte ne dessine que les mondes proches de l'écran, pour rester fluide.
+- Les niveaux 1 à 300 et les défis du jour n'ont pas changé en passant à 1 000 niveaux : la progression des joueurs reste valable.
 - **Défi du jour** : la même échelle pour tout le monde (nouvelle à minuit, temps universel). Classement : le moins de coups, puis le plus rapide (le temps est compté par le serveur depuis l'ouverture du défi).
 
 ## Comptes, progression et classements
@@ -57,7 +58,7 @@ Tant qu'un fournisseur n'est pas activé, le jeu le marque « bientôt » et pro
 ## Organisation du dépôt
 
 - `docs/` : le site publié par GitHub Pages (généré par `tools/build.py`, à ne pas modifier à la main).
-- `src/` : l'application. `engine.js` est le moteur (règles, vérification d'une échelle, plus court chemin), partagé avec le serveur ; `app.js` l'interface ; `mots.txt` le dictionnaire (23 940 mots de 4 à 6 lettres, sans accents) ; `courants.txt` les mots courants (objectifs et indices) ; `niveaux.txt` les 300 niveaux et 400 défis du jour.
+- `src/` : l'application. `engine.js` est le moteur (règles, vérification d'une échelle, plus court chemin), partagé avec le serveur ; `app.js` l'interface ; `mots.txt` le dictionnaire (23 940 mots de 4 à 6 lettres, sans accents) ; `courants.txt` les mots courants (objectifs et indices) ; `niveaux.txt` les 1 000 niveaux et 400 défis du jour (`tools/levels.py --ajouter N` ajoute des niveaux sans toucher aux anciens).
 - `supabase/` : la fonction Edge et le schéma.
 - `data/` : ajouts au dictionnaire (noms camerounais, pays, villes).
 - `tools/` : construction, dictionnaire, niveaux, icônes, tests.
@@ -75,4 +76,4 @@ Le dictionnaire se reconstruit avec `tools/data.py`, les niveaux avec `tools/lev
 
 ## Crédits
 
-Mots : « an-array-of-french-words » (MIT). Prénoms et noms : data.gouv.fr (Licence Ouverte), via @socialgouv/match-entities (Apache 2.0). Mots courants : FrequencyWords d'Hermit Dave (CC BY-SA 4.0). Polices Patrick Hand et Atkinson Hyperlegible (SIL OFL 1.1). Connexion : @supabase/auth-js (MIT). Détails dans `src/LICENCES.txt`.
+Mots : « an-array-of-french-words » (MIT). Prénoms et noms : data.gouv.fr (Licence Ouverte), via @socialgouv/match-entities (Apache 2.0). Mots courants : FrequencyWords d'Hermit Dave (CC BY-SA 4.0). Polices Fredoka et Atkinson Hyperlegible (SIL OFL 1.1). Connexion : @supabase/auth-js (MIT). Détails dans `src/LICENCES.txt`.

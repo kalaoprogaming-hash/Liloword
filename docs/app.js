@@ -34,6 +34,9 @@
     return s;
   }
   function star(on) { return icon('i-star', on ? 'star-on' : 'star-off'); }
+  var KMAP = '02654132104612305625504163';   // A→0 (fraise), B→2 (citron)… : 7 couleurs de bonbons
+  function kc(ch) { var i = ch.charCodeAt(0) - 65; return 'k' + (i >= 0 && i < 26 ? KMAP[i] : 0); }
+  var HMAX = 15;   // indices au plus
   function plural(n, one, many) { return n + ' ' + (n > 1 ? many : one); }
   function rankTxt(n) { return n === 1 ? '1er' : n + 'e'; }
   function duree(s) {
@@ -69,6 +72,7 @@
     if (typeof s.hints !== 'number') s.hints = 3;
     if (typeof s.sound !== 'boolean') s.sound = true;
     if (!Array.isArray(s.pend)) s.pend = [];
+    if (!s.chests || typeof s.chests !== 'object') s.chests = {};
     return s;
   }
   var warnedLocal = false;
@@ -205,14 +209,14 @@
     box.textContent = '';
     d.forEach(function (w, i) {
       var pos = i ? LW.diff(d[i - 1], w) : -1;
-      var row = el('div', { class: 'demo-word' + (i === 1 ? ' p' : i === 2 ? ' t' : '') + (anim && i ? ' in' : '') });
-      for (var k = 0; k < w.length; k++) row.append(el('span', { class: k === pos ? 'u' : null }, w[k]));
+      var row = el('div', { class: 'demo-word' + (i === 2 ? ' t' : '') + (anim && i ? ' in' : '') });
+      for (var k = 0; k < w.length; k++) row.append(el('span', { class: 'tile ' + kc(w[k]) + (k === pos ? ' u' : '') }, w[k]));
       box.append(row);
     });
   }
   function renderHome() {
     var cur = state.cur, n = nextLevel();
-    $('#play-sub').textContent = cur && cur.mode === 'niveau' ? 'Reprendre le niveau ' + cur.n : n ? 'Niveau ' + n : 'Les 300 niveaux sont finis !';
+    $('#play-sub').textContent = cur && cur.mode === 'niveau' ? 'Reprendre le niveau ' + cur.n : n ? 'Niveau ' + n : 'Tous les niveaux sont finis !';
     var d = today(), rec = state.days[d.key];
     if (rec && rec.m) { $('#daily-sub').textContent = 'Réussi en ' + plural(rec.m, 'coup', 'coups') + ', objectif ' + d.par; $('#daily-r').textContent = 'fait'; }
     else { $('#daily-sub').textContent = d.a + ' → ' + d.b + ', objectif ' + d.par; $('#daily-r').textContent = cur && cur.mode === 'jour' && cur.n === d.day ? 'en cours' : ''; }
@@ -239,37 +243,88 @@
   }
 
   /* ================= niveaux ================= */
-  function lettersOf(from, to) {
-    var s = new Set();
-    for (var n = from; n <= to; n++) s.add(DATA.levels[n - 1].a.length);
-    var l = Array.from(s).sort();
-    return (l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0]) + ' lettres';
-  }
+  var WORLDS = [
+    ['Village Bonbon', '#ff7aa8'], ['Plage Sucrée', '#f6a821'], ['Forêt Menthe', '#22b8a0'], ['Lac Myrtille', '#4d8bff'],
+    ['Colline Caramel', '#d9893f'], ['Jardin Fraise', '#f0516f'], ['Grotte Réglisse', '#7b6a8f'], ['Île Citron', '#e0b000'],
+    ['Vallée Pistache', '#72b33a'], ['Montagne Glacée', '#3fb0e6'], ['Désert Miel', '#e8933a'], ['Volcan Cannelle', '#e0613f'],
+    ['Prairie Guimauve', '#e77fbf'], ['Rivière Sirop', '#2f9fbf'], ['Château Chocolat', '#8d5a3b'], ['Marais Pomme', '#4fb35f'],
+    ['Ciel Nuage', '#64a9e8'], ['Port Praline', '#c2705a'], ['Palais Sucre d’orge', '#e5446d'], ['Royaume Étoile', '#9b5de5']
+  ];
+  var PER = 50, STEP = 112, worldObs = null;
+  function worldOf(n) { return Math.floor((n - 1) / PER); }
+  function nodeX(i) { return 50 + 30 * Math.sin(i * 0.9); }
   function renderLevels() {
-    var list = $('#lv-list'), next = nextLevel(), total = 0, nextBtn = null;
+    var list = $('#lv-list'), sc = $('#lv-scroll'), next = nextLevel(), total = 0, nw = Math.ceil(DATA.levels.length / PER);
     list.textContent = '';
-    for (var from = 1; from <= DATA.levels.length; from += 50) {
-      var to = Math.min(DATA.levels.length, from + 49), got = 0, grid = el('div', { class: 'lv-grid' });
-      for (var n = from; n <= to; n++) {
-        var rec = state.lv[n], open = unlocked(n), st = el('span', { class: 'st', 'aria-hidden': 'true' });
-        if (rec) { got += rec.s; for (var k = 0; k < 3; k++) st.append(star(k < rec.s)); }
-        else if (!open) st.append(icon('i-lock', 'ic lk'));
-        var b = el('button', {
-          type: 'button', class: 'lv' + (rec ? ' done' : '') + (n === next ? ' next' : ''), 'data-level': n, disabled: !open,
-          'aria-label': 'Niveau ' + n + (rec ? ', ' + plural(rec.s, 'étoile', 'étoiles') : open ? '' : ', verrouillé')
-        }, el('span', { class: 'n' }, String(n)), st);
-        if (n === next) nextBtn = b;
-        grid.append(b);
-      }
+    if (worldObs) worldObs.disconnect();
+    worldObs = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) fillWorld(e.target); });
+    }, { root: sc, rootMargin: '1200px 0px' }) : null;
+    for (var w = 0; w < nw; w++) {
+      var from = w * PER + 1, to = Math.min(DATA.levels.length, from + PER - 1), got = 0;
+      for (var n = from; n <= to; n++) if (state.lv[n]) got += state.lv[n].s;
       total += got;
-      list.append(el('div', { class: 'lv-head' },
-        el('span', null, el('b', null, 'Chapitre ' + ((from - 1) / 50 + 1)), ' · ' + lettersOf(from, to)),
-        el('span', null, got + ' / ' + (to - from + 1) * 3)), grid);
+      var W = WORLDS[w % WORLDS.length];
+      var sec = el('section', { class: 'world', 'data-w': w, 'aria-label': 'Monde ' + (w + 1) + ' : ' + W[0] });
+      sec.style.setProperty('--wc', W[1]);
+      var trail = el('div', { class: 'trail' });
+      trail.style.height = ((to - from + 1) * STEP + 40) + 'px';
+      sec.append(el('div', { class: 'world-head' }, el('span', { class: 'wn' }, 'Monde ' + (w + 1)), el('b', null, W[0]),
+        el('span', { class: 'ws' }, star(true), got + '/' + (to - from + 1) * 3)), trail);
+      list.append(sec);
+      if (worldObs) worldObs.observe(sec); else fillWorld(sec);
     }
     var t = $('#lv-total');
     t.textContent = '';
     t.append(star(true), ' ' + total);
-    if (nextBtn) setTimeout(function () { var sc = $('#lv-scroll'); sc.scrollTop = Math.max(0, nextBtn.offsetTop - sc.clientHeight / 2); }, 0);
+    var target = next || DATA.levels.length, ws = list.children[worldOf(target)];
+    if (ws) {
+      fillWorld(ws);
+      if (ws.previousElementSibling) fillWorld(ws.previousElementSibling);
+      setTimeout(function () {
+        var b = ws.querySelector('[data-level="' + target + '"]');
+        if (b) sc.scrollTop += b.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 2;
+      }, 0);
+    }
+  }
+  /* un monde ne se dessine que quand il approche de l'écran : 1 000 niveaux restent fluides */
+  function fillWorld(sec) {
+    if (!sec || sec.dataset.ok) return;
+    sec.dataset.ok = '1';
+    var w = +sec.dataset.w, from = w * PER + 1, to = Math.min(DATA.levels.length, from + PER - 1), trail = sec.querySelector('.trail');
+    var next = nextLevel(), h = (to - from + 1) * STEP + 40, d = '';
+    for (var n = from; n <= to; n++) {
+      var i = n - from, x = nodeX(i), y = 46 + i * STEP;
+      d += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y;
+      var rec = state.lv[n], open = unlocked(n), st = el('span', { class: 'st', 'aria-hidden': 'true' });
+      if (rec) for (var k = 0; k < 3; k++) st.append(star(k < rec.s));
+      else if (!open) st.append(icon('i-lock', 'ic lk'));
+      var b = el('button', {
+        type: 'button', class: 'lv' + (rec ? ' done' : '') + (n === next ? ' next' : ''), 'data-level': n, disabled: !open,
+        'aria-label': 'Niveau ' + n + (rec ? ', ' + plural(rec.s, 'étoile', 'étoiles') : open ? '' : ', verrouillé')
+      }, el('span', { class: 'n' }, String(n)), st, n === next ? el('span', { class: 'pin', 'aria-hidden': 'true' }, 'Toi') : null);
+      b.style.left = x + '%';
+      b.style.top = y + 'px';
+      trail.append(b);
+      if (n % 10 === 0) {
+        var c = el('span', { class: 'chest' + (state.chests[n] ? ' open' : ''), title: state.chests[n] ? 'Coffre ouvert' : 'Coffre : réussis le niveau ' + n }, icon('i-gift'));
+        c.style.left = (x > 50 ? x - 24 : x + 24) + '%';
+        c.style.top = y + 'px';
+        trail.append(c);
+      }
+    }
+    var svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('class', 'road');
+    svg.setAttribute('viewBox', '0 0 100 ' + h);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    ['bed', 'dash'].forEach(function (cls) {
+      var p = document.createElementNS(SVGNS, 'path');
+      p.setAttribute('class', cls);
+      p.setAttribute('d', d);
+      svg.append(p);
+    });
+    trail.prepend(svg);
   }
 
   /* ================= la partie ================= */
@@ -335,7 +390,7 @@
     var w = G.chain[i];
     var r = el('li', { class: 'row' + (i === 0 ? ' first' : '') + (isNew ? ' new' : ''), 'aria-label': (i ? 'Coup ' + i + ' : ' : 'Départ : ') + w });
     if (i > 0) r.append(el('span', { class: 'n', 'aria-hidden': 'true' }, String(i)));
-    for (var k = 0; k < w.length; k++) r.append(el('span', { class: 'c' + (k === G.changed[i] ? ' u' : ''), 'aria-hidden': 'true' }, w[k]));
+    for (var k = 0; k < w.length; k++) r.append(el('span', { class: 'c ' + kc(w[k]) + (k === G.changed[i] ? ' u' : ''), 'aria-hidden': 'true' }, w[k]));
     return r;
   }
   function renderLadder(newRow) {
@@ -352,7 +407,7 @@
     var b = last();
     for (var i = 0; i < G.L; i++) {
       var letter = G.draft[i], hinted = G.hint && G.hint.pos === i;
-      var cls = 'cell' + (i === G.sel ? ' sel' : '') + (letter !== b[i] ? ' changed' : '') + (letter === G.b[i] ? ' match' : '') + (hinted ? ' hint' : '');
+      var cls = 'cell ' + kc(letter) + (i === G.sel ? ' sel' : '') + (letter !== b[i] ? ' changed' : '') + (letter === G.b[i] ? ' match' : '') + (hinted ? ' hint' : '');
       var lab = 'Lettre ' + (i + 1) + ' : ' + letter + (letter === G.b[i] ? ', bien placée' : '') + (i === G.sel ? ', sélectionnée' : '') + (hinted ? ', à changer' : '');
       var c = el('button', { type: 'button', class: cls, 'data-pos': i, 'aria-label': lab, 'aria-pressed': String(i === G.sel), disabled: G.done });
       c.append(el('span', { class: 'l' + (i === animPos ? ' write' : '') }, letter));
@@ -515,9 +570,11 @@
     var g = G, moves = g.chain.length - 1, st = LW.stars(moves, g.par), gained = false;
     g.done = true; g.won = true;
     var secs = Math.round((Date.now() - g.t0) / 1000);
+    var chest = false;
+    if (g.mode === 'niveau' && g.n % 10 === 0 && !state.chests[g.n]) { state.chests[g.n] = 1; state.hints = Math.min(HMAX, state.hints + 1); chest = true; }
     if (g.mode === 'niveau') {
       var old = state.lv[g.n];
-      if (st === 3 && (!old || old.s < 3)) { state.hints = Math.min(9, state.hints + 1); gained = true; }
+      if (st === 3 && (!old || old.s < 3)) { state.hints = Math.min(HMAX, state.hints + 1); gained = true; }
       if (!old || moves < old.m) state.lv[g.n] = { m: moves, s: Math.max(st, old ? old.s : 0), c: g.chain.join(' ') };
     } else {
       var od = state.days[g.key];
@@ -529,9 +586,27 @@
     keepForever();
     sound('win');
     renderGame();
-    var res = { g: g, moves: moves, stars: st, secs: secs, gained: gained, server: null };
+    var res = { g: g, moves: moves, stars: st, secs: secs, gained: gained, chest: chest, server: null };
+    confetti();
     var sent = submitResult(g);
     setTimeout(function () { if (G === g) openEnd(res, sent); }, 950);
+  }
+  var CONF = ['#ff5c8a', '#ff9f1c', '#ffd23f', '#2ec4b6', '#4d8bff', '#a066e8', '#6ccb3f'];
+  function confetti() {
+    if (document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    var box = el('div', { class: 'confetti', 'aria-hidden': 'true' });
+    for (var i = 0; i < 70; i++) {
+      var p = el('i');
+      p.style.left = (Math.random() * 100) + '%';
+      p.style.background = CONF[i % CONF.length];
+      p.style.setProperty('--d', (1.4 + Math.random() * 1.2).toFixed(2) + 's');
+      p.style.setProperty('--w', (Math.random() * 0.5).toFixed(2) + 's');
+      p.style.setProperty('--x', Math.round(Math.random() * 160 - 80) + 'px');
+      p.style.setProperty('--r', Math.round(Math.random() * 720 - 360) + 'deg');
+      box.append(p);
+    }
+    document.body.append(box);
+    setTimeout(function () { box.remove(); }, 3400);
   }
   function trimDays() {
     var keys = Object.keys(state.days).sort();
@@ -561,6 +636,7 @@
         var best = solution(g.a, g.b);
         if (best) { sh.append(el('p', { class: 'muted' }, 'Le chemin le plus court :')); sh.append(pathEl(best)); }
       }
+      if (res.chest) sh.append(el('div', { class: 'gift' }, icon('i-gift'), 'Coffre ouvert : +1 indice !'));
       if (res.gained) sh.append(el('p', { class: 'muted' }, '3 étoiles : tu gagnes un indice.'));
       var rank = el('p', { class: 'rank', id: 'end-rank' }, session ? 'Envoi du score…' : '');
       if (!session) rank.append(el('span', { class: 'saved-here' }, localOk ? 'Enregistré sur ce téléphone. ' : ''), el('button', { type: 'button', class: 'link soft', onclick: function () { closeModal(); go('compte'); } }, 'Connecte-toi pour garder tes scores en ligne et entrer au classement.'));
@@ -643,14 +719,16 @@
     openModal(function (sh) {
       sh.append(el('h3', { id: 'm-title' }, 'Comment jouer'));
       var ex = el('div', { class: 'ex', 'aria-hidden': 'true' }, el('span', { class: 'cellx' }), el('span', { class: 't' }, 'SOIN'));
-      'VOIR'.split('').forEach(function (c, i) { ex.firstChild.append(el('span', { class: c === 'SOIN'[i] ? 'm' : null }, c)); });
+      'VOIR'.split('').forEach(function (c, i) { ex.firstChild.append(el('span', { class: 'tile ' + kc(c) + (c === 'SOIN'[i] ? ' m' : '') }, c)); });
+      ex.lastChild.textContent = '';
+      'SOIN'.split('').forEach(function (c) { ex.lastChild.append(el('span', null, c)); });
       sh.append(el('ol', { class: 'rules' },
         el('li', null, 'Touche la lettre à changer, tape la nouvelle lettre, puis ', el('b', null, 'Valider'), '.'),
         el('li', null, 'Chaque mot doit être un vrai mot français, un prénom ou un nom. Les accents sont ignorés.'),
         el('li', null, 'Arrive au mot en vert en un minimum de coups. L’objectif est le chemin le plus court avec des mots courants : avec des mots rares, on peut parfois le battre.'),
-        el('li', null, 'Un point vert sous une lettre veut dire qu’elle est déjà à sa place.', ex),
+        el('li', null, 'Une étoile sur un bonbon veut dire que la lettre est déjà à sa place.', ex),
         el('li', null, 'Objectif atteint : 3 étoiles. Jusqu’à 2 coups de plus : 2 étoiles. Au-delà : 1 étoile.'),
-        el('li', null, 'L’ampoule montre la lettre à changer ; touche-la une deuxième fois pour voir la nouvelle lettre. Chaque niveau réussi en 3 étoiles donne un indice.')));
+        el('li', null, 'L’ampoule montre la lettre à changer ; touche-la une deuxième fois pour voir la nouvelle lettre. Chaque niveau réussi en 3 étoiles donne un indice, et chaque coffre de la carte aussi.')));
       sh.append(el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn go', onclick: closeModal }, 'C’est parti')));
     });
   }
@@ -710,7 +788,7 @@
     clearTimeout(saveT);
     if (!session || !saveDirty) return Promise.resolve(null);
     saveDirty = false;
-    return api('save', { data: { hints: state.hints, days: state.days } }, 10000, keepalive === true).then(function (r) {
+    return api('save', { data: { hints: state.hints, days: state.days, chests: state.chests } }, 10000, keepalive === true).then(function (r) {
       if (r.status !== 200) saveDirty = true;   // repartira toute seule au retour du réseau ou à la prochaine ouverture
       return saved(r);
     });
@@ -799,7 +877,8 @@
         if (loc.c && (!s || loc.m < s[1])) up.push([+n, loc.c]);
       });
       if (r.save && typeof r.save === 'object') {
-        if (typeof r.save.hints === 'number') state.hints = Math.max(state.hints, Math.min(9, r.save.hints));
+        if (typeof r.save.hints === 'number') state.hints = Math.max(state.hints, Math.min(HMAX, r.save.hints));
+        if (r.save.chests && typeof r.save.chests === 'object') Object.keys(r.save.chests).forEach(function (k) { if (/^\d+$/.test(k)) state.chests[k] = 1; });
         if (r.save.days && typeof r.save.days === 'object') Object.keys(r.save.days).forEach(function (k) {
           var a = state.days[k], b = r.save.days[k];
           if (b && (!a || (b.m && (!a.m || b.m < a.m)))) state.days[k] = b;
@@ -807,11 +886,18 @@
         trimDays();
       }
       persist(true);
-      var p = up.length ? api('batch', { levels: up.slice(0, 300) }).then(saved) : Promise.resolve(null);
+      var p = sendLevels(up);
       p.then(function () { return flushPending(); }).then(function () { if (!netFail && !state.pend.length) { state.synced = Date.now(); persist(false); } });
       if (!quiet) toast(player ? 'Re-bonjour, ' + player.pseudo + ' !' : 'Connexion réussie !', 'good');
       if (!player && !resume) openPseudo();
       refresh();
+    });
+  }
+  /* niveaux faits avant la connexion : envoyés par paquets de 100 (le serveur revérifie chaque échelle) */
+  function sendLevels(up) {
+    if (!up.length) return Promise.resolve(null);
+    return api('batch', { levels: up.slice(0, 100) }, 20000).then(saved).then(function (r) {
+      return r && r.status === 200 && up.length > 100 ? sendLevels(up.slice(100)) : r;
     });
   }
   function refresh() {

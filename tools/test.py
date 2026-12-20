@@ -138,6 +138,8 @@ class FakeServer:
                 self.keep(n, m, stars(m, LEVELS[n - 1][2]), ' '.join(b['chain']))
                 s, k = self.totals()
                 out = {'ok': True, 'moves': m, 'levelStars': stars(m, LEVELS[n - 1][2]), 'stars': s, 'levels': k, 'rank': 2}
+        elif op == 'batch' and len(b.get('levels') or []) > 300:
+            code, out = 400, {'error': 'paramètres'}
         elif op == 'batch':
             self.batches.append(b.get('levels'))
             for n, c in b.get('levels') or []:
@@ -167,7 +169,7 @@ def watch(p, tag):
 def new_page(b, server, tag, signed=False, init_state=None, settings=None, **kw):
     extra = {'user_agent': kw['ua']} if kw.get('ua') else {}
     ctx = b.new_context(viewport={'width': kw.get('w', 390), 'height': kw.get('h', 844)}, device_scale_factor=2, is_mobile=kw.get('mobile', True), has_touch=True,
-                        locale='fr-FR', timezone_id='Europe/Moscow', reduced_motion='reduce', **extra)
+                        locale='fr-FR', timezone_id='Europe/Moscow', reduced_motion=kw.get('motion', 'reduce'), **extra)
     if signed:
         ctx.add_init_script(f"try {{ if (!localStorage.getItem('liloword-auth')) localStorage.setItem('liloword-auth', {json.dumps(json.dumps(SESSION))}); }} catch (e) {{}}")
     if init_state is not None:
@@ -264,7 +266,7 @@ try:
         p.screenshot(path=str(SHOTS / '02-regles.png'))
         p.click('#sheet .btn.go'); p.wait_for_timeout(200)
         ok(text(p, '#g-title') == 'Niveau 1' and text(p, '#g-challenge') == 'Passe de VOIR à SOIN', f"partie : {text(p, '#g-title')} · {text(p, '#g-challenge')}")
-        ok(p.locator('#g-current .cell').count() == 4 and p.locator('#g-current .cell.match').count() == 2, 'VOIR dans 4 cases, point vert sous O et I')
+        ok(p.locator('#g-current .cell').count() == 4 and p.locator('#g-current .cell.match').count() == 2, 'VOIR dans 4 bonbons, étoile sur O et I')
         ok(text(p, '#g-target') == 'SOIN' and text(p, '#g-moves') == '0 coup' and text(p, '#g-goal') == 'objectif 2', 'mot à atteindre en vert, « 0 coup », « objectif 2 »')
         ok(p.is_disabled('#key-ok') and text(p, '#hint-count') == '3', 'Valider grisé au départ, 3 indices')
         ok([text(p, f'#g-kbd .kbd-row:nth-child({i}) ') for i in (1, 2)] == ['AZERTYUIOP', 'QSDFGHJKLM'] and text(p, '#g-kbd .kbd-row:nth-child(3)') == 'WXCVBNValider', 'clavier AZERTY avec effacement et Valider')
@@ -306,6 +308,7 @@ try:
         st = p.evaluate('LILOAPP.state()')
         ok(st['lv']['1']['m'] == 2 and st['lv']['1']['s'] == 3 and st['hints'] == 3, f"progression gardée sur le téléphone : {st['lv']['1']}, {st['hints']} indices (+1 pour 3 étoiles)")
         ok('submit' not in anon.calls, 'rien n’est envoyé sans compte')
+        ok(p.locator('.confetti').count() == 0, 'réglage « moins d’animations » : pas de confettis')
 
         # niveau suivant, un détour, quitter puis reprendre
         p.click('#sheet .btn.go'); p.wait_for_timeout(300)
@@ -360,6 +363,46 @@ try:
         no_overflow(q6, 'six lettres')
         q6.screenshot(path=str(SHOTS / '11-six-lettres.png'))
         ctx6.close()
+
+        # carte des mondes et coffre du niveau 10
+        ctx10, q10 = new_page(br, FakeServer(), 'coffre', init_state={'v': 2, 'rules': True, 'lv': {str(k): {'m': 3, 's': 3, 'c': ''} for k in range(1, 10)}}, motion='no-preference')
+        q10.goto(URL + '#niveaux'); ready(q10); q10.wait_for_timeout(500)
+        ok(q10.locator('.world').count() == 20 and text(q10, '.world[data-w="0"] .world-head b') == 'Village Bonbon', f"carte : {q10.locator('.world').count()} mondes, le premier est « Village Bonbon »")
+        ok(q10.locator('.lv[data-level="10"].next .pin').count() == 1 and q10.locator('.world[data-w="0"] .chest:not(.open)').count() == 5, 'carte : « Toi » sur le niveau 10, 5 coffres fermés dans le monde 1')
+        bx, sc = q10.locator('.lv[data-level="10"]').bounding_box(), q10.locator('#lv-scroll').bounding_box()
+        ok(bx and sc['y'] <= bx['y'] and bx['y'] + bx['height'] <= sc['y'] + sc['height'], 'carte : le niveau à jouer est à l’écran')
+        q10.screenshot(path=str(SHOTS / '13-carte.png'))
+        q10.click('.lv[data-level="10"]'); q10.wait_for_timeout(300)
+        solve(q10)
+        q10.wait_for_selector('#modal.on', timeout=4000); q10.wait_for_timeout(300)
+        st10 = q10.evaluate('LILOAPP.state()')
+        ok(q10.locator('#sheet .gift').count() == 1 and st10['chests'].get('10') == 1 and st10['hints'] == 5, f"niveau 10 réussi : coffre ouvert (+1 indice), {st10['hints']} indices")
+        ok(q10.locator('.confetti i').count() > 20, 'confettis à la victoire')
+        q10.screenshot(path=str(SHOTS / '14-coffre.png'))
+        q10.click('#sheet button:has-text("Rejouer")'); q10.wait_for_timeout(300)
+        solve(q10)
+        q10.wait_for_selector('#modal.on', timeout=4000); q10.wait_for_timeout(300)
+        ok(q10.locator('#sheet .gift').count() == 0 and q10.evaluate('LILOAPP.state().hints') == 5, 'niveau 10 rejoué : le coffre ne se rouvre pas')
+        q10.click('#sheet button:has-text("Niveaux")'); q10.wait_for_timeout(500)
+        ok(q10.locator('.world[data-w="0"] .chest.open').count() == 1 and q10.locator('.lv[data-level="11"].next').count() == 1, 'carte : coffre 10 ouvert, « Toi » passe au niveau 11')
+        for _ in range(30):
+            q10.evaluate("document.querySelector('#lv-scroll').scrollTop += 2500"); q10.wait_for_timeout(40)
+        q10.evaluate("document.querySelector('#lv-scroll').scrollTop = 1e9"); q10.wait_for_timeout(400)
+        ok(q10.locator('.lv[data-level="1000"]').count() == 1 and q10.is_disabled('.lv[data-level="1000"]'), 'carte : le niveau 1 000 est au bout, verrouillé')
+        no_overflow(q10, 'carte des mondes')
+        ctx10.close()
+
+        # beaucoup de niveaux faits avant la connexion : envoyés par paquets de 100
+        many = FakeServer()
+        many.player = {'pseudo': 'Lilo'}
+        ctxm, qm = new_page(br, many, 'paquets', signed=True, init_state={'v': 2, 'rules': True, 'lv': {str(k): {'m': 9, 's': 1, 'c': 'VOIR SOIR SOIN'} for k in range(1, 231)}})
+        qm.goto(URL); ready(qm)
+        for _ in range(50):
+            if len(many.batches) >= 3:
+                break
+            qm.wait_for_timeout(100)
+        ok([len(x) for x in many.batches] == [100, 100, 30], f"230 niveaux faits hors ligne : envoyés en paquets {[len(x) for x in many.batches]}")
+        ctxm.close()
 
         # écrans secondaires
         for h in ('classement', 'compte', 'niveaux'):

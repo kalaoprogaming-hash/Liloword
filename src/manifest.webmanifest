@@ -2,14 +2,14 @@
   "id": "./",
   "name": "Liloword",
   "short_name": "Liloword",
-  "description": "Passe d'un mot à l'autre en changeant une lettre à la fois : 300 niveaux, un défi par jour et des classements.",
+  "description": "Passe d'un mot à l'autre en changeant une lettre à la fois : 1 000 niveaux en bonbons, un défi par jour et des classements.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#6b4629",
-  "theme_color": "#6b4629",
+  "background_color": "#49b6f5",
+  "theme_color": "#49b6f5",
   "categories": [
     "games",
     "education"
@@ -69,11 +69,18 @@
       "label": "Passe de VOIR à SOIN en changeant une lettre à la fois"
     },
     {
+      "src": "screens/carte.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "La carte : 1 000 niveaux dans 20 mondes, un coffre tous les 10 niveaux"
+    },
+    {
       "src": "screens/gagne.webp",
       "sizes": "780x1688",
       "type": "image/webp",
       "form_factor": "narrow",
-      "label": "Le mot atteint, entouré en vert"
+      "label": "Le mot est atteint : confettis !"
     },
     {
       "src": "screens/accueil.webp",

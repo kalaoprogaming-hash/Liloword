@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://kwocfntnpsambrdakjpi.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
-<meta name="theme-color" content="#6b4629">
+<meta name="theme-color" content="#49b6f5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Liloword">
-<meta name="description" content="Liloword : passe d'un mot à l'autre en changeant une lettre à la fois. 300 niveaux, un défi par jour, des classements.">
+<meta name="description" content="Liloword : passe d'un mot à l'autre en changeant une lettre à la fois. 1 000 niveaux en bonbons, un défi par jour, des classements.">
 <title>Liloword</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" href="fonts/patrick-hand-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css?v=__V__">
 <script src="config.js?v=__V__" defer></script>
 <script src="vendor/auth.js?v=__V__" defer></script>
@@ -47,6 +47,7 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-8A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/><path d="M9.5 13.5l2 2 3.5-3.5"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="10" width="17" height="10.5" rx="1.6"/><path d="M2.5 10h19V6.8h-19zM12 6.8v13.7"/><path d="M12 6.8C10.8 3.6 6.6 2.9 6.6 5.2c0 1.6 2.6 1.6 5.4 1.6zM12 6.8c1.2-3.2 5.4-3.9 5.4-1.6 0 1.6-2.6 1.6-5.4 1.6z"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 20h14"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2"/><path d="M10.5 18.2h3"/></symbol>
   </defs>
@@ -65,8 +66,7 @@
     <div class="frame">
       <div class="board">
         <div class="board-scroll home">
-          <h1 class="brand">Liloword</h1>
-          <svg class="brand-line" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true"><path d="M2 6 C 50 2, 120 9, 198 4" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
+          <h1 class="logo" aria-label="Liloword"><span class="tile k0" aria-hidden="true">L</span><span class="tile k1" aria-hidden="true">I</span><span class="tile k2" aria-hidden="true">L</span><span class="tile k3" aria-hidden="true">O</span><span class="tile k4" aria-hidden="true">W</span><span class="tile k5" aria-hidden="true">O</span><span class="tile k6" aria-hidden="true">R</span><span class="tile k0" aria-hidden="true">D</span></h1>
           <p class="tagline">Change une lettre à la fois pour passer d'un mot à l'autre.</p>
 
           <div class="demo" aria-hidden="true">
@@ -78,22 +78,22 @@
 
           <div class="menu">
             <button class="menu-item" id="btn-daily" type="button">
-              <svg class="ic"><use href="#i-cal"/></svg>
+              <svg class="ic k0"><use href="#i-cal"/></svg>
               <span><span class="t">Défi du jour</span><span class="s" id="daily-sub">Le même pour tout le monde</span></span>
               <span class="r" id="daily-r"></span>
             </button>
             <button class="menu-item" id="btn-levels" type="button">
-              <svg class="ic"><use href="#i-ladder"/></svg>
-              <span><span class="t">Niveaux</span><span class="s">300 niveaux, de 4 à 6 lettres</span></span>
+              <svg class="ic k4"><use href="#i-ladder"/></svg>
+              <span><span class="t">Niveaux</span><span class="s">1 000 niveaux dans 20 mondes</span></span>
               <span class="r" id="levels-r"></span>
             </button>
             <button class="menu-item" id="btn-ranks" type="button">
-              <svg class="ic"><use href="#i-trophy"/></svg>
+              <svg class="ic k1"><use href="#i-trophy"/></svg>
               <span><span class="t">Classement</span><span class="s">Les étoiles et le défi du jour</span></span>
               <span class="r" id="ranks-r"></span>
             </button>
             <button class="menu-item" id="btn-rules" type="button">
-              <svg class="ic"><use href="#i-help"/></svg>
+              <svg class="ic k3"><use href="#i-help"/></svg>
               <span><span class="t">Comment jouer</span><span class="s">Les règles en trente secondes</span></span>
             </button>
           </div>

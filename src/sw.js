@@ -10,7 +10,7 @@ const DATA = [
 ];
 const ASSETS = [
   './', 'index.html', 'app.css?v=' + V, 'app.js?v=' + V, 'engine.js?v=' + V, 'config.js?v=' + V, 'vendor/auth.js?v=' + V,
-  'manifest.webmanifest', 'fonts/patrick-hand-latin-400-normal.woff2',
+  'manifest.webmanifest', 'fonts/fredoka-latin-500-normal.woff2', 'fonts/fredoka-latin-700-normal.woff2',
   'fonts/atkinson-hyperlegible-latin-400-normal.woff2', 'fonts/atkinson-hyperlegible-latin-700-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png', 'icons/apple-touch-icon.png'
 ];

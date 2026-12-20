@@ -67,6 +67,8 @@ MINI LASER COCA BACON MOTEL LESTER NATALE PIPER CAPTE MATER VAUX TIRS SONS TELS 
 SENTIE TORDUE PENDUE FONDEE CAUSEE SERREE GLACEE AIMEE LIEE BRULEE VOLEE GELE CREE CRIE COULE ROULE NOMME AMENE
 RANGE TAPE VISE VIRE VERSE PESE CROISE DEFILE DEFAIT TRUQUE BATTU MORDU FONDU SOUMIS DETENU TIRANT MENANT LISANT
 AIDANT SENSE CESSE PEINT DECIDE DIVISE CHANTE FONCE FICHU FUTE REVU PARIE MELE MELEE FOURRE BOURRE GENE GENANT
+CACA CLOPE SLIP JUIVE ARABE DIANE JEAN YANG GREEN DRIVE CROSS FERRY DECIDA VIVRA IRAIT FINIT REMET CROIE REVOIE AGIS
+MOQUE PENCHE CREANT ROSIE PIEGEE HANTEE GARDEE SATANE
 '''.split())
 PLURIEL_OK = {'BRAS', 'YEUX', 'TEMPS', 'CORPS', 'PRIX', 'VOIX', 'FOIS', 'PAYS', 'MOIS', 'BOIS', 'NOIX', 'CROIX', 'FILS',
               'POIS', 'RIZ', 'NEZ', 'PAIX', 'CHOIX', 'POIDS', 'COURS', 'DOS', 'REPAS', 'TAPIS', 'PALAIS', 'MARAIS', 'RADIS',
@@ -162,6 +164,17 @@ def plan(n):
     return {0: (6, 7), 1: (6, 6), 3: (5, 7), 5: (4, 8), 7: (6, 6), 9: (5, 8)}.get(k, (6, 5) if n <= 275 else (5, 7))
 
 
+def plan_suite(n):
+    """Niveaux 301 à 1000 : chaque monde de 50 niveaux monte en difficulté ; un niveau sur dix est plus facile."""
+    w, i = (n - 1) // 50, (n - 1) % 50
+    L = (4, 5, 6, 5, 4)[i % 5]
+    base = min(9, 5 + (w - 6) // 3)          # monde 7 : 5 coups ; monde 20 : 9 coups
+    par = base - 1 if i < 15 else base if i < 40 else base + 1
+    if i % 10 == 9:
+        par -= 2                              # respiration
+    return L, max(3, min(9, par))
+
+
 def plan_jour(i):
     """Défi du jour : même difficulté pour tous ; un peu plus corsé le week-end."""
     return [(4, 4), (5, 4), (4, 5), (5, 5), (6, 4), (5, 6), (6, 5)][i % 7]
@@ -172,6 +185,7 @@ def main():
     ap.add_argument('mots_json')
     ap.add_argument('freq')
     ap.add_argument('--stats', action='store_true')
+    ap.add_argument('--ajouter', type=int, default=0, help="garde src/niveaux.txt et ajoute des niveaux jusqu'à ce total")
     a = ap.parse_args()
 
     mots = read_dict()
@@ -259,24 +273,52 @@ def main():
                             return (w, v) if rng.random() < 0.5 else (v, w)
         raise SystemExit(f'aucune partie pour {L} lettres, objectif {par}')
 
-    niveaux = [(1, 'VOIR', 'SOIN', 2)]
-    assert dist[4]['VOIR'].get('SOIN') == 2
-    usage.update(['VOIR', 'SOIN'])
-    for n in range(2, 301):
-        L, par = plan(n)
-        w, v = tirer(L, par, set())
-        usage.update([w, v])
-        niveaux.append((n, w, v, par))
-    # défis du jour : jamais une paire déjà vue ; les mots peuvent revenir
-    jours = []
-    deja = {(w, v) for _, w, v, _ in niveaux} | {(v, w) for _, w, v, _ in niveaux}
-    for i in range(NB_JOURS):
-        L, par = plan_jour(i)
-        w, v = tirer(L, par, deja, plafonds=(2, 3, 4, 6))
-        usage.update([w, v])
-        deja.update({(w, v), (v, w)})
-        jours.append((w, v, par))
-    print('mots revus en départ/arrivée :', sum(1 for c in usage.values() if c > 1), '| au plus', max(usage.values()), 'fois')
+    if a.ajouter:
+        anciens, jours, dans_jours = [], [], False
+        for line in (ROOT / 'src' / 'niveaux.txt').read_text('utf-8').splitlines():
+            if line.startswith('#JOURS'):
+                dans_jours = True
+                continue
+            if not line or line.startswith('#'):
+                continue
+            p = line.split()
+            if dans_jours:
+                jours.append((p[0], p[1], int(p[2])))
+            else:
+                anciens.append((int(p[0]), p[1], p[2], int(p[3])))
+        deja = set()
+        for _, w, v, _ in anciens:
+            usage.update([w, v]); deja.update({(w, v), (v, w)})
+        for w, v, _ in jours:
+            deja.update({(w, v), (v, w)})
+        niveaux = list(anciens)
+        for n in range(len(anciens) + 1, a.ajouter + 1):
+            L, par = plan_suite(n)
+            w, v = tirer(L, par, deja, plafonds=(2, 3, 4, 5, 6, 8))
+            usage.update([w, v])
+            deja.update({(w, v), (v, w)})
+            niveaux.append((n, w, v, par))
+        print('niveaux gardés', len(anciens), '| ajoutés', len(niveaux) - len(anciens), '| défis gardés', len(jours))
+    else:
+        niveaux = [(1, 'VOIR', 'SOIN', 2)]
+        assert dist[4]['VOIR'].get('SOIN') == 2
+        usage.update(['VOIR', 'SOIN'])
+        for n in range(2, 301):
+            L, par = plan(n)
+            w, v = tirer(L, par, set())
+            usage.update([w, v])
+            niveaux.append((n, w, v, par))
+        # défis du jour : jamais une paire déjà vue ; les mots peuvent revenir
+        jours = []
+        deja = {(w, v) for _, w, v, _ in niveaux} | {(v, w) for _, w, v, _ in niveaux}
+        for i in range(NB_JOURS):
+            L, par = plan_jour(i)
+            w, v = tirer(L, par, deja, plafonds=(2, 3, 4, 6))
+            usage.update([w, v])
+            deja.update({(w, v), (v, w)})
+            jours.append((w, v, par))
+        print('mots revus en départ/arrivée :', sum(1 for c in usage.values() if c > 1), '| au plus', max(usage.values()), 'fois')
+
 
     lines = ['#LILOWORD-NIVEAUX 1', '# niveau départ arrivée objectif']
     lines += [f'{n} {w} {v} {p}' for n, w, v, p in niveaux]

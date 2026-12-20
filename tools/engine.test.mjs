@@ -14,7 +14,7 @@ const data = LW.parseLevels(readFileSync(new URL('../src/niveaux.txt', import.me
 
 ok(dict.size > 20000, 'dictionnaire chargé ' + dict.size);
 ok([...common].every(w => dict.has(w)), 'mots courants tous dans le dictionnaire');
-ok(data.levels.length === 300 && data.levels.every((l, i) => l.n === i + 1), '300 niveaux numérotés');
+ok(data.levels.length === 1000 && data.levels.every((l, i) => l.n === i + 1), "1 000 niveaux numérotés");
 ok(data.days.length >= 365, 'au moins un an de défis du jour');
 ok(LW.norm('Même') === 'MEME' && LW.norm('cœur') === 'COEUR' && LW.norm('  é-t-é ') === 'ETE', 'normalisation');
 
