@@ -19,6 +19,8 @@ Jeu de mots en application web installable (PWA), dans le style de Passe-Mot : u
 
 - Connexion **sans mot de passe** : Google, Facebook ou e-mail (code), puis un **pseudo**.
 - Sans compte, tout se joue et se garde sur le téléphone. En se connectant, la progression faite hors connexion est envoyée (et revérifiée) ; sur un autre téléphone, elle revient avec le même compte.
+- Sauvegarde en ligne automatique après chaque niveau, chaque défi et chaque changement d'indices ; « Mon compte » affiche l'heure de la dernière sauvegarde et un bouton « Sauvegarder maintenant ».
+- Pages publiques demandées par Google et Facebook : `docs/confidentialite.html` (confidentialité) et `docs/suppression.html` (suppression des données).
 - Chaque échelle envoyée est **revérifiée par le serveur** avec le même moteur et les mêmes fichiers de mots et de niveaux (vérifiés par leur empreinte SHA-256).
 - Classements : **étoiles** (total des niveaux) et **défi du jour**.
 
@@ -37,8 +39,18 @@ Les comptes sont ceux de Supabase Auth du projet « app » : un même compte ser
 1. **GitHub Pages** (compte kalaoprogaming-hash) : Settings → Pages → Source « Deploy from a branch », branche `main`. Avec le dossier `/docs`, le jeu s'ouvre directement à l'adresse du site ; avec le dossier `/ (root)` (réglage actuel), le petit `index.html` de la racine renvoie vers `docs/`. Le fichier `.nojekyll` de la racine évite que GitHub transforme les fichiers.
 2. **Supabase → Authentication → URL Configuration → Redirect URLs** : ajouter `https://kalaoprogaming-hash.github.io/Liloword/**`.
 3. **E-mail** : le service d'e-mails par défaut n'écrit qu'aux membres de l'équipe Supabase. Pour tout le monde, brancher un service d'envoi (SMTP) dans Authentication → Emails, et ajouter le code `{{ .Token }}` dans les modèles « Magic Link » et « Confirm signup ».
-4. **Google** : identifiant OAuth « Application Web » dans Google Cloud, URI de redirection `https://kwocfntnpsambrdakjpi.supabase.co/auth/v1/callback`, puis ID et secret dans Authentication → Providers → Google.
-5. **Facebook** : application Meta for Developers (produit « Facebook Login »), même URI de redirection, puis ID et clé secrète dans Authentication → Providers → Facebook.
+4. **Google** (console.cloud.google.com) :
+   - écran de consentement OAuth, type « Externe » : nom « Liloword », page d'accueil `https://kalaoprogaming-hash.github.io/Liloword/`, règles de confidentialité `https://kalaoprogaming-hash.github.io/Liloword/docs/confidentialite.html`, domaines autorisés `kalaoprogaming-hash.github.io` et `kwocfntnpsambrdakjpi.supabase.co`, champs d'accès par défaut (e-mail, profil), puis « Publier l'application ». Ne pas ajouter de logo : il déclencherait une vérification par Google ;
+   - identifiant OAuth « Application Web » : origine JavaScript `https://kalaoprogaming-hash.github.io`, URI de redirection `https://kwocfntnpsambrdakjpi.supabase.co/auth/v1/callback` ;
+   - dans Supabase → Authentication → Sign In / Providers → Google : activer, coller l'ID client et le code secret.
+5. **Facebook** (developers.facebook.com) :
+   - créer une application, cas d'usage « Authentifier et demander des données aux utilisateurs avec Facebook Login », autorisation `email` ;
+   - Paramètres → Général : URL de la politique de confidentialité `https://kalaoprogaming-hash.github.io/Liloword/docs/confidentialite.html`, URL des instructions de suppression des données `https://kalaoprogaming-hash.github.io/Liloword/docs/suppression.html`, icône 1024 × 1024 `docs/icons/icon-1024.png`, catégorie « Jeux » ;
+   - Facebook Login → Paramètres : URI de redirection OAuth valide `https://kwocfntnpsambrdakjpi.supabase.co/auth/v1/callback` ;
+   - passer l'application en mode « En ligne » ;
+   - dans Supabase → Authentication → Sign In / Providers → Facebook : activer, coller l'ID de l'application et la clé secrète.
+
+Tant qu'un fournisseur n'est pas activé, le jeu le marque « bientôt » et propose l'e-mail au lieu d'ouvrir une page d'erreur.
 
 ## Organisation du dépôt
 

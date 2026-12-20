@@ -164,7 +164,7 @@ def watch(p, tag):
     p.on('pageerror', lambda e: errors.append(f'[{tag}] pageerror: {e}'))
 
 
-def new_page(b, server, tag, signed=False, init_state=None, **kw):
+def new_page(b, server, tag, signed=False, init_state=None, settings=None, **kw):
     ctx = b.new_context(viewport={'width': kw.get('w', 390), 'height': kw.get('h', 844)}, device_scale_factor=2, is_mobile=kw.get('mobile', True), has_touch=True,
                         locale='fr-FR', timezone_id='Europe/Moscow', reduced_motion='reduce')
     if signed:
@@ -172,7 +172,16 @@ def new_page(b, server, tag, signed=False, init_state=None, **kw):
     if init_state is not None:
         ctx.add_init_script(f"try {{ if (!localStorage.getItem('liloword-v2')) localStorage.setItem('liloword-v2', {json.dumps(json.dumps(init_state))}); }} catch (e) {{}}")
     ctx.route(FN + '*', server.handle)
-    ctx.route(SB + '/auth/**', lambda r, q: r.fulfill(status=200 if q.method == 'POST' and '/logout' in q.url else 401, headers={'Access-Control-Allow-Origin': '*'}, body='{}'))
+    def auth_route(r, q):
+        h = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info, x-supabase-api-version'}
+        if q.method == 'OPTIONS':
+            return r.fulfill(status=204, headers=h)
+        if '/auth/v1/settings' in q.url and settings is not None:
+            return r.fulfill(status=200, headers={**h, 'Content-Type': 'application/json'}, body=json.dumps(settings))
+        if '/auth/v1/authorize' in q.url:
+            return r.fulfill(status=200, headers={'Content-Type': 'text/html'}, body='<!doctype html><title>Google</title><p>page de connexion simulée</p>')
+        r.fulfill(status=200 if q.method == 'POST' and '/logout' in q.url else 401, headers=h, body='{}')
+    ctx.route(SB + '/auth/**', auth_route)
     p = ctx.new_page()
     watch(p, tag)
     return ctx, p
@@ -367,6 +376,14 @@ try:
         ok('invalide' in text(p, '#em-err'), 'e-mail invalide refusé')
         p.click('#sheet .x')
 
+        # pages d'information (exigées par Google et Facebook)
+        for page in ('confidentialite.html', 'suppression.html'):
+            p.goto(URL + page); p.wait_for_timeout(300)
+            ok(p.locator('.doc h2').count() >= 3 and p.locator('a.icon-btn[href="./"]').count() == 1, f'{page} : page lisible, retour au jeu')
+            no_overflow(p, page)
+            p.screenshot(path=str(SHOTS / f'18-{page[:-5]}.png'))
+        p.goto(URL); ready(p)
+
         # hors connexion
         p.evaluate("location.hash = '#accueil'"); p.wait_for_timeout(200)
         ctx.set_offline(True)
@@ -376,6 +393,25 @@ try:
         ok(text(p, '#g-title') == 'Niveau 3', 'hors connexion : partie jouable')
         ctx.set_offline(False)
         ctx.close()
+
+        # ---------- connexion Google et Facebook ----------
+        c3, s3 = new_page(br, FakeServer(), 'fournisseurs-off', init_state={'v': 2, 'rules': True}, settings={'external': {'google': False, 'facebook': False, 'email': True}})
+        s3.goto(URL + '#compte'); ready(s3); s3.wait_for_timeout(700)
+        ok(s3.locator('#acc-box .btn.soon').count() == 2 and 'bientôt' in text(s3, '#acc-box'), 'Google et Facebook pas encore activés : marqués « bientôt »')
+        s3.click('#acc-box [data-signin="google"]'); s3.wait_for_timeout(600)
+        ok('pas encore activée' in text(s3, '#toast') and s3.url.startswith(URL), 'toucher Google : un message, on reste dans le jeu (pas de page d’erreur)')
+        s3.screenshot(path=str(SHOTS / '19-fournisseurs-off.png'))
+        c3.close()
+        for prov in ('google', 'facebook'):
+            c4, s4 = new_page(br, FakeServer(), prov, init_state={'v': 2, 'rules': True}, settings={'external': {'google': True, 'facebook': True, 'email': True}})
+            s4.goto(URL + '#compte'); ready(s4); s4.wait_for_timeout(700)
+            ok(s4.locator('#acc-box .btn.soon').count() == 0, f'{prov} activé : bouton normal')
+            with s4.expect_navigation(url=re.compile(r'/auth/v1/authorize'), timeout=8000):
+                s4.click(f'#acc-box [data-signin="{prov}"]')
+            from urllib.parse import unquote
+            u = unquote(s4.url)
+            ok(f'provider={prov}' in u and 'code_challenge=' in u and 'redirect_to=http://127.0.0.1:8766/' in u, f'{prov} : départ vers Supabase avec retour sur le jeu ({u.split("?")[0]})')
+            c4.close()
 
         # ---------- joueur connecté (session e-mail simulée) ----------
         l1 = LEVELS[0]
@@ -425,6 +461,11 @@ try:
         q.screenshot(path=str(SHOTS / '15-classement.png'))
         q.evaluate("location.hash = '#compte'"); q.wait_for_timeout(300)
         ok('Lilo237' in text(q, '#acc-box') and 'koala@example.com' in text(q, '#acc-box'), 'compte : pseudo et adresse affichés')
+        nb = len(server.batches)
+        q.click('#acc-sync'); q.wait_for_timeout(900)
+        last = server.batches[-1] if server.batches else []
+        ok(len(server.batches) == nb + 1 and {x[0] for x in last} >= {1, 2} and 'aujourd’hui à' in text(q, '#acc-box') and 'sauvegardée' in text(q, '#toast'),
+           f"« Sauvegarder maintenant » : {len(last)} niveaux renvoyés, {text(q, '.acct-sync')}")
         q.screenshot(path=str(SHOTS / '16-compte.png'))
         q.click('#acc-del'); q.wait_for_selector('#modal.on'); q.click('#del-ok'); q.wait_for_timeout(800)
         ok('delete' in server.calls and server.player is None and 'Continuer avec Google' in text(q, '#acc-box'), 'données supprimées et déconnexion')

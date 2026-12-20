@@ -501,6 +501,11 @@ svg.star-off { fill: none; stroke: #b4bcc4; stroke-width: 1.6; stroke-linejoin: 
   cursor: pointer;
 }
 .link.soft { color: #4b545e; }
+.btn.soon { border-color: #8a929a; color: #6b737c; }
+.btn small { font: 400 13px/1 var(--font-ui); color: #6b737c; border: 1px solid #c3c9cf; border-radius: 10px; padding: 3px 7px; }
+.acct-sync { display: flex; align-items: center; gap: 8px; margin: -6px 0 14px; font: 400 14px/1.35 var(--font-ui); color: #2f6e50; }
+.acct-sync svg { width: 20px; height: 20px; flex: none; }
+.foot-note.links a { color: #4b545e; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
 .field label { font: 400 19px/1.1 var(--font-marker); color: #3d454e; }
 .field input {
@@ -585,6 +590,18 @@ svg.star-off { fill: none; stroke: #b4bcc4; stroke-width: 1.6; stroke-linejoin: 
 .ex .cellx span::before { content: ""; position: absolute; inset: 3px 2px; border: 2px solid #c3c9cf; border-radius: var(--sketch); }
 .ex .cellx span.m::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--green); }
 .ex .t { color: var(--green); font: 400 24px/1 var(--font-marker); letter-spacing: 0.2em; }
+
+/* ---------- pages d'information (confidentialité, suppression) ---------- */
+a.icon-btn { text-decoration: none; }
+.doc { padding: 16px 18px 24px; }
+.doc .doc-date { margin: 0 0 14px; font: 400 13px/1.35 var(--font-ui); color: #6b737c; }
+.doc h2 { margin: 18px 0 6px; font: 400 25px/1.1 var(--font-marker); color: var(--ink); text-shadow: 0 0 0.6px currentColor; }
+.doc p, .doc li { font: 400 16px/1.5 var(--font-ui); color: #39414a; }
+.doc p { margin: 0 0 10px; }
+.doc ul, .doc ol { margin: 0 0 10px; padding-left: 22px; }
+.doc li { margin: 0 0 6px; }
+.doc b { color: var(--ink); }
+.doc a { color: var(--blue); }
 
 /* ---------- petit mot en bas de l'écran ---------- */
 .toast {

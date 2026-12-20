@@ -46,8 +46,7 @@ def main():
     cname = (OUT / 'CNAME').read_text('utf-8') if (OUT / 'CNAME').is_file() else None
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(SRC, OUT)
-    for name in ('index.html', 'sw.js'):
-        p = OUT / name
+    for p in [*OUT.glob('*.html'), OUT / 'sw.js']:
         p.write_text(p.read_text('utf-8').replace('__V__', version), 'utf-8')
     for p in OUT.rglob('*'):
         if p.suffix in {'.html', '.js', '.css', '.webmanifest'} and '__V__' in p.read_text('utf-8'):

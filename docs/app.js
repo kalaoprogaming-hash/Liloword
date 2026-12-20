@@ -657,17 +657,41 @@
         .then(function (j) { clearTimeout(t); return j; });
     });
   }
+  function saved(r) {
+    if (r && r.status === 200) { state.synced = Date.now(); persist(false); if (current === 'compte') renderAccount(); }
+    return r;
+  }
   function saveSoon() {
     if (!session) return;
     clearTimeout(saveT);
-    saveT = setTimeout(function () { api('save', { data: { hints: state.hints, days: state.days } }); }, 1500);
+    saveT = setTimeout(function () { api('save', { data: { hints: state.hints, days: state.days } }).then(saved); }, 1500);
+  }
+  /* tout renvoyer : chaque niveau réussi (le serveur revérifie et garde le meilleur) et la sauvegarde légère */
+  function syncNow(btn) {
+    if (!session) return;
+    if (btn) btn.disabled = true;
+    var levels = Object.keys(state.lv).filter(function (n) { return state.lv[n].c; }).map(function (n) { return [+n, state.lv[n].c]; });
+    clearTimeout(saveT);
+    (levels.length ? api('batch', { levels: levels.slice(0, 300) }) : Promise.resolve({ status: 200 }))
+      .then(function (r) { return r.status === 200 ? api('save', { data: { hints: state.hints, days: state.days } }) : r; })
+      .then(function (r) {
+        if (btn) btn.disabled = false;
+        if (r.status === 200) { flushPending(); saved(r); toast('Progression sauvegardée en ligne.', 'good'); }
+        else toast(r.status === 0 ? 'Pas de réseau : réessaie plus tard.' : 'Le serveur n’a pas pu enregistrer : réessaie.', 'bad');
+      });
+  }
+  function syncedTxt() {
+    if (!state.synced) return 'Pas encore sauvegardée en ligne.';
+    var d = new Date(state.synced), now = new Date(), hm = String(d.getHours()).padStart(2, '0') + ' h ' + String(d.getMinutes()).padStart(2, '0');
+    var sameDay = d.toDateString() === now.toDateString();
+    return 'Dernière sauvegarde en ligne : ' + (sameDay ? 'aujourd’hui à ' + hm : 'le ' + d.getDate() + '/' + (d.getMonth() + 1) + ' à ' + hm) + '.';
   }
   function submitResult(g) {
     var item = g.mode === 'niveau' ? { kind: 'niveau', n: g.n, chain: g.chain.slice() } : { kind: 'jour', day: g.n, chain: g.chain.slice() };
     if (!session) return null;
     return api('submit', item).then(function (r) {
       if (r.status === 0 || r.status >= 500) { queue(item); return null; }
-      return r;
+      return saved(r);
     });
   }
   function queue(item) {
@@ -746,7 +770,7 @@
         trimDays();
       }
       persist(true);
-      var p = up.length ? api('batch', { levels: up.slice(0, 300) }) : Promise.resolve(null);
+      var p = up.length ? api('batch', { levels: up.slice(0, 300) }).then(saved) : Promise.resolve(null);
       p.then(function () { return flushPending(); });
       if (!quiet) toast(player ? 'Re-bonjour, ' + player.pseudo + ' !' : 'Connexion réussie !', 'good');
       if (!player) openPseudo();
@@ -760,11 +784,26 @@
     else if (current === 'niveaux') renderLevels();
     else if (current === 'classement') renderRanks();
   }
+  var authSettings = null;
+  function loadAuthSettings() {
+    if (authSettings) return Promise.resolve(authSettings);
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 6000);
+    return fetch(C.supabase + '/auth/v1/settings', { headers: { apikey: C.key }, signal: ctl.signal })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.external) authSettings = j; return authSettings; })
+      .catch(function () { return null; })
+      .then(function (s) { clearTimeout(t); return s; });
+  }
+  function providerOff(p) { return !!(authSettings && authSettings.external && authSettings.external[p] === false); }
+  var PROVIDERS = { google: 'Google', facebook: 'Facebook' };
   function signIn(provider) {
     if (!auth) { toast('Connexion indisponible pour le moment.', 'bad'); return; }
-    justSigned = true;
-    auth.signInWithOAuth({ provider: provider, options: { redirectTo: location.origin + location.pathname } }).then(function (r) {
-      if (r.error) toast('Connexion impossible : ' + r.error.message, 'bad', 6000);
+    loadAuthSettings().then(function () {
+      if (providerOff(provider)) { toast('La connexion avec ' + PROVIDERS[provider] + ' n’est pas encore activée. En attendant, connecte-toi par e-mail.', 'bad', 6000); return; }
+      justSigned = true;
+      auth.signInWithOAuth({ provider: provider, options: { redirectTo: location.origin + location.pathname } }).then(function (r) {
+        if (r.error) { justSigned = false; toast('Connexion impossible : ' + r.error.message, 'bad', 6000); }
+      });
     });
   }
   function openEmail() {
@@ -855,23 +894,29 @@
       box.append(el('h3', { class: 'h-board' }, 'Mon compte'),
         el('p', { class: 'sub-board' }, 'Connecte-toi pour retrouver ta progression sur un autre téléphone et entrer au classement. Pas de mot de passe : un pseudo suffit.'),
         el('div', { class: 'stack' },
-          el('button', { type: 'button', class: 'btn', 'data-signin': 'google' }, 'Continuer avec Google'),
-          el('button', { type: 'button', class: 'btn', 'data-signin': 'facebook' }, 'Continuer avec Facebook'),
+          ['google', 'facebook'].map(function (p) {
+            return el('button', { type: 'button', class: 'btn' + (providerOff(p) ? ' soon' : ''), 'data-signin': p },
+              'Continuer avec ' + PROVIDERS[p], providerOff(p) ? el('small', null, 'bientôt') : null);
+          }),
           el('button', { type: 'button', class: 'btn', 'data-signin': 'email' }, icon('i-mail'), 'Recevoir un code par e-mail')),
         prog,
         el('p', { class: 'foot-note' }, 'Sans compte, ta progression reste sur ce téléphone.'));
+      if (!authSettings) loadAuthSettings().then(function (s) { if (s && current === 'compte' && !session) renderAccount(); });
     } else {
       var u = session.user || {}, prov = (u.app_metadata && u.app_metadata.provider) || 'email';
       var how = { google: 'Google', facebook: 'Facebook', email: 'e-mail' }[prov] || prov;
       box.append(el('h3', { class: 'h-board' }, player ? player.pseudo : 'Sans pseudo'),
         el('p', { class: 'sub-board' }, 'Connecté avec ' + how + (u.email ? ' · ' + u.email : '') + '. Ta progression est enregistrée en ligne : connecte-toi avec le même compte sur un autre téléphone pour la retrouver.'),
         prog,
+        el('p', { class: 'acct-sync' }, icon('i-cloud'), syncedTxt()),
         el('div', { class: 'stack' },
+          el('button', { type: 'button', class: 'btn go', id: 'acc-sync' }, icon('i-cloud'), 'Sauvegarder maintenant'),
           el('button', { type: 'button', class: 'btn', id: 'acc-pseudo' }, icon('i-pencil'), player ? 'Changer de pseudo' : 'Choisir mon pseudo'),
           el('button', { type: 'button', class: 'btn', id: 'acc-out' }, icon('i-out'), 'Se déconnecter')),
         el('p', null, el('button', { type: 'button', class: 'link', id: 'acc-del' }, 'Supprimer mes données')));
     }
     if (installEvt) box.append(el('div', { class: 'stack' }, el('button', { type: 'button', class: 'btn primary', id: 'acc-install' }, icon('i-down'), 'Installer l’appli')));
+    box.append(el('p', { class: 'foot-note links' }, el('a', { href: 'confidentialite.html' }, 'Confidentialité'), ' · ', el('a', { href: 'suppression.html' }, 'Supprimer mes données (aide)')));
   }
   function signOut() {
     if (!auth) return;
@@ -983,6 +1028,7 @@
         case 'tab-day': rkTab = 'jour'; renderRanks(); break;
         case 'tab-stars': rkTab = 'etoiles'; renderRanks(); break;
         case 'acc-pseudo': openPseudo(); break;
+        case 'acc-sync': syncNow(t); break;
         case 'acc-out': signOut(); break;
         case 'acc-del': confirmDelete(); break;
         case 'acc-install': installEvt.prompt(); installEvt.userChoice.finally(function () { installEvt = null; renderAccount(); }); break;

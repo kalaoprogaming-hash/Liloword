@@ -1,7 +1,7 @@
 /* Liloword · service worker : le jeu s'ouvre et se joue hors connexion. */
 'use strict';
-importScripts('config.js?v=f692b92236');
-const V = 'f692b92236';
+importScripts('config.js?v=23d024ef2b');
+const V = '23d024ef2b';
 const CACHE = 'liloword-' + V;
 const DATA = [
   'mots.txt?d=' + self.LILO.dict.slice(0, 12),

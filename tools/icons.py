@@ -40,7 +40,7 @@ html,body{{margin:0;width:{s}px;height:{s}px;overflow:hidden;background:transpar
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or None, args=['--no-sandbox', '--allow-file-access-from-files'])
-    for name, size, inset, radius, letters in [('icon-512', 512, 0.1, 112, 'LW'), ('icon-192', 192, 0.1, 42, 'LW'),
+    for name, size, inset, radius, letters in [('icon-1024', 1024, 0.1, 0, 'LW'), ('icon-512', 512, 0.1, 112, 'LW'), ('icon-192', 192, 0.1, 42, 'LW'),
                                                ('icon-maskable-512', 512, 0.17, 0, 'LW'), ('apple-touch-icon', 180, 0.1, 0, 'LW'),
                                                ('favicon-32', 32, 0.06, 7, 'L')]:
         pg = b.new_page(viewport={'width': size, 'height': size})
