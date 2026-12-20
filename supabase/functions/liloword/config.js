@@ -4,5 +4,5 @@ export const LEVELS_HASH = "1a7d077a9e7bf2c847d371248df0cc65f6ecd0076955d55dee7c
 export const DATA_URLS = [
   "https://raw.githubusercontent.com/kalaoprogaming-hash/Liloword/main/docs/{f}",
   "https://cdn.jsdelivr.net/gh/kalaoprogaming-hash/Liloword@main/docs/{f}",
-  "https://kalaoprogaming-hash.github.io/Liloword/{f}"
+  "https://kalaoprogaming-hash.github.io/Liloword/docs/{f}"
 ];

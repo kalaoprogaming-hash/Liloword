@@ -8,7 +8,7 @@ const LW = (globalThis as any).LW;
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3, idle_timeout: 20 });
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || 'https://kwocfntnpsambrdakjpi.supabase.co';
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';   // clé publique du projet, fournie par Supabase à la fonction
-const ORIGINS = ['https://kalaoprogaming-hash.github.io', 'https://kalao14.github.io', 'https://liloword.com', 'https://www.liloword.com', 'http://127.0.0.1:8766', 'http://localhost:8766'];
+const ORIGINS = ['https://kalaoprogaming-hash.github.io', 'https://liloword.com', 'https://www.liloword.com', 'http://127.0.0.1:8766', 'http://localhost:8766'];
 const NO_TIME = 2147483647;
 
 type Body = Record<string, any>;

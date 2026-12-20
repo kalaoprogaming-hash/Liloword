@@ -18,7 +18,7 @@ REPO = 'kalaoprogaming-hash/Liloword'
 DATA_URLS = [
     f'https://raw.githubusercontent.com/{REPO}/main/docs/{{f}}',
     f'https://cdn.jsdelivr.net/gh/{REPO}@main/docs/{{f}}',
-    'https://kalaoprogaming-hash.github.io/Liloword/{f}',
+    'https://kalaoprogaming-hash.github.io/Liloword/docs/{f}',
 ]
 
 
