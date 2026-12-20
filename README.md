@@ -34,7 +34,7 @@ Les comptes sont ceux de Supabase Auth du projet « app » : un même compte ser
 
 ### À régler pour la mise en ligne
 
-1. **GitHub Pages** (compte kalaoprogaming-hash) : Settings → Pages → Source « Deploy from a branch », branche `main`, dossier `/docs`.
+1. **GitHub Pages** (compte kalaoprogaming-hash) : Settings → Pages → Source « Deploy from a branch », branche `main`. Avec le dossier `/docs`, le jeu s'ouvre directement à l'adresse du site ; avec le dossier `/ (root)` (réglage actuel), le petit `index.html` de la racine renvoie vers `docs/`. Le fichier `.nojekyll` de la racine évite que GitHub transforme les fichiers.
 2. **Supabase → Authentication → URL Configuration → Redirect URLs** : ajouter `https://kalaoprogaming-hash.github.io/Liloword/**`.
 3. **E-mail** : le service d'e-mails par défaut n'écrit qu'aux membres de l'équipe Supabase. Pour tout le monde, brancher un service d'envoi (SMTP) dans Authentication → Emails, et ajouter le code `{{ .Token }}` dans les modèles « Magic Link » et « Confirm signup ».
 4. **Google** : identifiant OAuth « Application Web » dans Google Cloud, URI de redirection `https://kwocfntnpsambrdakjpi.supabase.co/auth/v1/callback`, puis ID et secret dans Authentication → Providers → Google.
