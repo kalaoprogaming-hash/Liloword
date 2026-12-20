@@ -16,7 +16,7 @@ function cors(req: Request): Record<string, string> {
   const o = req.headers.get('origin') || '';
   return {
     'Access-Control-Allow-Origin': ORIGINS.includes(o) ? o : ORIGINS[0],
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin'
@@ -235,12 +235,18 @@ async function remove(req: Request, uid: string) {
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
-  if (req.method !== 'POST') return json(req, 405, { error: 'POST attendu' });
-  const t = await req.text();
-  if (t.length > 200_000) return json(req, 413, { error: 'trop volumineux' });
   let b: Body;
-  try { b = JSON.parse(t || '{}'); } catch { return json(req, 400, { error: 'JSON invalide' }); }
-  if (!b || typeof b !== 'object') b = {};
+  if (req.method === 'GET') {
+    // lecture seule, pour les contrôles : ?op=ping, ?op=data, ?op=top&board=jour
+    const q = new URL(req.url).searchParams, day = Number(q.get('day'));
+    b = { op: q.get('op') || 'ping', board: q.get('board') || undefined, day: Number.isInteger(day) && q.has('day') ? day : undefined };
+    if (!['ping', 'data', 'top'].includes(b.op)) return json(req, 405, { error: 'POST attendu' });
+  } else if (req.method === 'POST') {
+    const t = await req.text();
+    if (t.length > 200_000) return json(req, 413, { error: 'trop volumineux' });
+    try { b = JSON.parse(t || '{}'); } catch { return json(req, 400, { error: 'JSON invalide' }); }
+    if (!b || typeof b !== 'object') b = {};
+  } else return json(req, 405, { error: 'POST attendu' });
   const op = String(b.op || '');
   try {
     if (op === 'ping') return json(req, 200, { ok: true, dict: DICT_HASH, levels: LEVELS_HASH, anon: ANON.length > 0 });
