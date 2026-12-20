@@ -376,6 +376,38 @@ try:
         ok('invalide' in text(p, '#em-err'), 'e-mail invalide refusé')
         p.click('#sheet .x')
 
+        # sauvegarde sur le téléphone, sans compte
+        ok('Enregistrée sur ce téléphone, aujourd’hui à' in text(p, '#acc-box').replace('\u00a0', ' '), f"compte : {text(p, '.acct-sync.local')}")
+        p.screenshot(path=str(SHOTS / '20-sauvegarde-locale.png'))
+        with p.expect_download() as dl:
+            p.click('#acc-export')
+        path = SHOTS / 'sauvegarde-test.json'
+        dl.value.save_as(str(path))
+        exp = json.loads(path.read_text('utf-8'))
+        ok(exp.get('jeu') == 'Liloword' and {'1', '2'} <= set(exp['lv']) and exp['days'], f"exporter : fichier {dl.value.suggested_filename} ({len(exp['lv'])} niveaux, défi du jour)")
+        # deux copies sur le téléphone : la sauvegarde principale abîmée, la copie prend le relais
+        p.evaluate("localStorage.setItem('liloword-v2', '{abîmé')"); p.reload(); ready(p)
+        ok(set(p.evaluate('Object.keys(LILOAPP.state().lv)')) >= {'1', '2'}, 'sauvegarde principale abîmée : la copie de secours reprend tout')
+        # reprendre la sauvegarde sur un autre téléphone, sans compte
+        c5, s5 = new_page(br, FakeServer(), 'import', init_state={'v': 2, 'rules': True})
+        s5.goto(URL + '#compte'); ready(s5); s5.wait_for_timeout(300)
+        bad = SHOTS / 'pas-une-sauvegarde.json'
+        bad.write_text('{"bonjour": 1}', 'utf-8')
+        s5.set_input_files('#acc-file', str(bad)); s5.wait_for_timeout(400)
+        ok('pas une sauvegarde' in text(s5, '#toast') and not s5.evaluate('Object.keys(LILOAPP.state().lv).length'), 'importer un mauvais fichier : refusé')
+        s5.set_input_files('#acc-file', str(path)); s5.wait_for_timeout(600)
+        ok('2 niveaux ajoutés' in text(s5, '#toast') and set(s5.evaluate('Object.keys(LILOAPP.state().lv)')) >= {'1', '2'} and s5.evaluate(f"!!LILOAPP.state().days['{p.evaluate('LILOAPP.data().epoch')}'] || Object.keys(LILOAPP.state().days).length > 0"),
+           f"importer : {text(s5, '#toast')}")
+        s5.evaluate("location.hash = '#accueil'"); s5.wait_for_timeout(300)
+        ok(text(s5, '#play-sub') == 'Niveau 3', 'après import : on reprend au niveau 3')
+        c5.close()
+        # navigateur qui n'enregistre rien (navigation privée) : prévenir
+        c6, s6 = new_page(br, FakeServer(), 'prive')
+        c6.add_init_script("Storage.prototype.setItem = function () { throw new Error('QuotaExceededError'); };")
+        s6.goto(URL); ready(s6); s6.wait_for_timeout(400)
+        ok('n’enregistre pas' in text(s6, '#toast') and 'n’enregistre pas' in text(s6, '#home-foot'), 'navigation privée : le joueur est prévenu')
+        c6.close()
+
         # pages d'information (exigées par Google et Facebook)
         for page in ('confidentialite.html', 'suppression.html'):
             p.goto(URL + page); p.wait_for_timeout(300)
@@ -464,7 +496,7 @@ try:
         nb = len(server.batches)
         q.click('#acc-sync'); q.wait_for_timeout(900)
         last = server.batches[-1] if server.batches else []
-        ok(len(server.batches) == nb + 1 and {x[0] for x in last} >= {1, 2} and 'aujourd’hui à' in text(q, '#acc-box') and 'sauvegardée' in text(q, '#toast'),
+        ok(len(server.batches) == nb + 1 and {x[0] for x in last} >= {1, 2} and 'aujourd’hui à' in text(q, '#acc-box').replace('\u00a0', ' ') and 'sauvegardée' in text(q, '#toast'),
            f"« Sauvegarder maintenant » : {len(last)} niveaux renvoyés, {text(q, '.acct-sync')}")
         q.screenshot(path=str(SHOTS / '16-compte.png'))
         q.click('#acc-del'); q.wait_for_selector('#modal.on'); q.click('#del-ok'); q.wait_for_timeout(800)

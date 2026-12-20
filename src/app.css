@@ -506,6 +506,11 @@ svg.star-off { fill: none; stroke: #b4bcc4; stroke-width: 1.6; stroke-linejoin: 
 .acct-sync { display: flex; align-items: center; gap: 8px; margin: -6px 0 14px; font: 400 14px/1.35 var(--font-ui); color: #2f6e50; }
 .acct-sync svg { width: 20px; height: 20px; flex: none; }
 .foot-note.links a { color: #4b545e; }
+.acct-h { margin: 18px 0 8px; font: 400 23px/1.1 var(--font-marker); color: var(--ink); text-shadow: 0 0 0.6px currentColor; }
+.acct-sync.local { color: #4b545e; margin-top: 0; }
+.acct-sync.bad { color: var(--red); }
+.pair2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 4px; }
+.rank .saved-here { color: #2f6e50; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
 .field label { font: 400 19px/1.1 var(--font-marker); color: #3d454e; }
 .field input {

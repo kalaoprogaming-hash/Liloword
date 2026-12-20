@@ -18,7 +18,8 @@ Jeu de mots en application web installable (PWA), dans le style de Passe-Mot : u
 ## Comptes, progression et classements
 
 - Connexion **sans mot de passe** : Google, Facebook ou e-mail (code), puis un **pseudo**.
-- Sans compte, tout se joue et se garde sur le téléphone. En se connectant, la progression faite hors connexion est envoyée (et revérifiée) ; sur un autre téléphone, elle revient avec le même compte.
+- **Sans compte, tout est enregistré sur le téléphone** (deux copies dans le navigateur, et une demande de stockage durable après la première réussite). « Mon compte → Sur ce téléphone » affiche l'heure de la dernière sauvegarde ; « Exporter » crée un fichier de sauvegarde, « Importer » le reprend (autre téléphone, autre navigateur, appli installée), chaque échelle étant revérifiée. En navigation privée, le joueur est prévenu.
+- En se connectant, la progression faite hors connexion est envoyée (et revérifiée) ; sur un autre téléphone, elle revient avec le même compte.
 - Sauvegarde en ligne automatique après chaque niveau, chaque défi et chaque changement d'indices ; « Mon compte » affiche l'heure de la dernière sauvegarde et un bouton « Sauvegarder maintenant ».
 - Pages publiques demandées par Google et Facebook : `docs/confidentialite.html` (confidentialité) et `docs/suppression.html` (suppression des données).
 - Chaque échelle envoyée est **revérifiée par le serveur** avec le même moteur et les mêmes fichiers de mots et de niveaux (vérifiés par leur empreinte SHA-256).
