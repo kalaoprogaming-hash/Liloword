@@ -36,7 +36,9 @@
   function star(on) { return icon('i-star', on ? 'star-on' : 'star-off'); }
   var KMAP = '02654132104612305625504163';   // A→0 (fraise), B→2 (citron)… : 7 couleurs de bonbons
   function kc(ch) { var i = ch.charCodeAt(0) - 65; return 'k' + (i >= 0 && i < 26 ? KMAP[i] : 0); }
-  var HMAX = 15;   // indices au plus
+  var HMAX = 15, PMAX = 9;            // indices et rallonges au plus
+  var LMAX = 5, REGEN = 20 * 60000;   // 5 vies ; une revient toutes les 20 minutes
+  var PLUS = 3;                       // une rallonge ajoute 3 coups
   function plural(n, one, many) { return n + ' ' + (n > 1 ? many : one); }
   function rankTxt(n) { return n === 1 ? '1er' : n + 'e'; }
   function duree(s) {
@@ -46,6 +48,11 @@
     var m = Math.floor(s / 60);
     if (m < 60) return m + ' min ' + String(s % 60).padStart(2, '0');
     return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
+  }
+  function mmss(s) {   // chrono : 0:42, 12:05, 1:02:03
+    s = Math.max(0, Math.floor(s));
+    var m = Math.floor(s / 60), h = Math.floor(m / 60);
+    return (h ? h + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0');
   }
   var fmtDate = null;
   function dateLabel(key) {
@@ -73,7 +80,21 @@
     if (typeof s.sound !== 'boolean') s.sound = true;
     if (!Array.isArray(s.pend)) s.pend = [];
     if (!s.chests || typeof s.chests !== 'object') s.chests = {};
+    if (typeof s.plus !== 'number') s.plus = 1;
+    if (!s.lives || typeof s.lives.n !== 'number') s.lives = { n: LMAX, at: 0 };
+    if (typeof s.combo !== 'number') s.combo = 0;
+    if (!s.streak || typeof s.streak.n !== 'number') s.streak = { n: 0, last: -9 };
+    if (!s.reveal || typeof s.reveal !== 'object') s.reveal = {};
+    if (typeof s.invAt !== 'number') s.invAt = 0;
+    if (!(s.seed > 0)) s.seed = newSeed();
+    if (s.cur && s.cur.mode === 'jour') { s.curDay = s.cur; s.cur = null; }   // un niveau et un défi peuvent attendre en même temps
     return s;
+  }
+  /* graine du joueur : elle choisit sa version de chaque niveau (tirée au hasard une fois pour toutes) */
+  function newSeed() {
+    var x = 0;
+    try { x = crypto.getRandomValues(new Uint32Array(1))[0]; } catch (e) { x = Math.floor(Math.random() * 4294967296); }
+    return (x >>> 1) || 1;
   }
   var warnedLocal = false;
   function persist(sync) {
@@ -110,6 +131,66 @@
     return 0;
   }
   function unlocked(n) { return n === 1 || !!state.lv[n] || !!state.lv[n - 1]; }
+
+  /* ================= vies, rallonges, combos et cadeaux ================= */
+  var skew = 0;   // heure du serveur moins heure du téléphone (connecté) : changer l'heure du téléphone ne rend pas de vies
+  function clock() { return Date.now() + skew; }
+  /* les vies revenues avec le temps sont calculées sans rien enregistrer : quand l'heure du serveur arrive, elle corrige tout */
+  function lives() {
+    var L = state.lives, now = clock(), n = Math.min(LMAX, L.n);
+    if (n < LMAX && now > L.at) n = Math.min(LMAX, n + Math.floor((now - L.at) / REGEN));
+    return { n: n, at: L.at };
+  }
+  function nextLifeMs() {
+    var L = lives();
+    return L.n >= LMAX ? 0 : Math.max(0, state.lives.at + REGEN * (L.n - state.lives.n + 1) - clock());
+  }
+  /* avant de changer les vies : on garde celles revenues avec le temps */
+  function settleLives() {
+    var L = state.lives, now = clock();
+    if (L.n >= LMAX) { L.n = LMAX; return L; }
+    if (now > L.at) {
+      var k = Math.floor((now - L.at) / REGEN);
+      if (k > 0) { L.n = Math.min(LMAX, L.n + k); L.at = L.n >= LMAX ? now : L.at + k * REGEN; }
+    }
+    return L;
+  }
+  function touchInv() { state.invAt = Date.now(); persist(true); }
+  function loseLife() {
+    var L = settleLives();
+    if (L.n >= LMAX) L.at = clock();
+    L.n = Math.max(0, L.n - 1);
+    state.combo = 0;
+    touchInv();
+  }
+  function give(list) {
+    list.forEach(function (g) {
+      if (g.k === 'hint') state.hints = Math.min(HMAX, state.hints + g.n);
+      else if (g.k === 'plus') state.plus = Math.min(PMAX, state.plus + g.n);
+      else if (g.k === 'lives') state.lives = { n: LMAX, at: clock() };
+    });
+  }
+  function giftTxt(list) {
+    return list.map(function (g) {
+      return g.k === 'hint' ? '+' + plural(g.n, 'indice', 'indices') : g.k === 'plus' ? '+' + plural(g.n, 'rallonge', 'rallonges') : 'vies pleines';
+    }).join(', ');
+  }
+  /* coffre tous les 10 niveaux ; grand coffre à la fin de chaque monde */
+  function chestGift(n) { return n % 50 === 0 ? [{ k: 'hint', n: 2 }, { k: 'plus', n: 1 }, { k: 'lives' }] : (n / 10) % 2 ? [{ k: 'hint', n: 1 }] : [{ k: 'plus', n: 1 }]; }
+  /* combo : nouveaux niveaux gagnés d'affilée en 3 étoiles */
+  function comboGift(c) {
+    if (c === 3) return [{ k: 'hint', n: 1 }];
+    if (c === 5) return [{ k: 'plus', n: 1 }];
+    if (c === 10) return [{ k: 'hint', n: 1 }, { k: 'lives' }];
+    if (c > 10 && c % 5 === 0) return [{ k: 'hint', n: 1 }, { k: 'plus', n: 1 }];
+    return null;
+  }
+  function nextCombo(c) { var k = c + 1; while (!comboGift(k)) k++; return k; }
+  /* cadeau du défi du jour, selon la série de jours (un calendrier de 7 jours qui recommence) */
+  var DAILY_GIFTS = [[{ k: 'hint', n: 1 }], [{ k: 'plus', n: 1 }], [{ k: 'hint', n: 2 }], [{ k: 'lives' }, { k: 'hint', n: 1 }],
+    [{ k: 'plus', n: 2 }], [{ k: 'hint', n: 3 }], [{ k: 'hint', n: 3 }, { k: 'plus', n: 2 }, { k: 'lives' }]];
+  function dailyGift(n) { return DAILY_GIFTS[(Math.max(1, n) - 1) % 7]; }
+  function streakNow() { var s = state.streak; return DATA && s.last >= today().day - 1 ? s.n : 0; }
 
   /* ================= mots et parties ================= */
   var DATA = null, DICT = null, COMMON = null, graphs = {};
@@ -187,12 +268,13 @@
   function show(name) {
     if (reloadWhenFree && name !== 'jeu') { location.reload(); return; }
     closeModal();
+    if (name !== 'jeu' && current === 'jeu' && G && !G.done) { clockStop(); saveCur(); }
     current = name;
     $$('.screen').forEach(function (s) { s.classList.toggle('on', s.id === SCREENS[name]); });
     if (!DATA) return;
     if (name === 'accueil') renderHome();
     else if (name === 'niveaux') renderLevels();
-    else if (name === 'jeu') renderGame();
+    else if (name === 'jeu') { renderGame(); clockRun(); }
     else if (name === 'classement') renderRanks();
     else if (name === 'compte') renderAccount();
   }
@@ -216,10 +298,11 @@
   }
   function renderHome() {
     var cur = state.cur, n = nextLevel();
-    $('#play-sub').textContent = cur && cur.mode === 'niveau' ? 'Reprendre le niveau ' + cur.n : n ? 'Niveau ' + n : 'Tous les niveaux sont finis !';
-    var d = today(), rec = state.days[d.key];
-    if (rec && rec.m) { $('#daily-sub').textContent = 'Réussi en ' + plural(rec.m, 'coup', 'coups') + ', objectif ' + d.par; $('#daily-r').textContent = 'fait'; }
-    else { $('#daily-sub').textContent = d.a + ' → ' + d.b + ', objectif ' + d.par; $('#daily-r').textContent = cur && cur.mode === 'jour' && cur.n === d.day ? 'en cours' : ''; }
+    $('#play-sub').textContent = (cur ? 'Reprendre le niveau ' + cur.n : n ? 'Niveau ' + n : 'Tous les niveaux sont finis !') + (state.combo >= 2 ? ' · combo ×' + state.combo : '');
+    var d = today(), rec = state.days[d.key], cd = state.curDay, sn = streakNow(), serie = sn > 0 ? ' · série de ' + plural(sn, 'jour', 'jours') : '';
+    if (rec && rec.m) { $('#daily-sub').textContent = 'Réussi en ' + plural(rec.m, 'coup', 'coups') + ', objectif ' + d.par + serie; $('#daily-r').textContent = 'fait'; }
+    else { $('#daily-sub').textContent = d.a + ' → ' + d.b + ', objectif ' + d.par + serie; $('#daily-r').textContent = cd && cd.n === d.day ? 'en cours' : rec && rec.gave ? 'vu' : ''; }
+    renderInv();
     var lr = $('#levels-r'); lr.textContent = '';
     lr.append(star(true), ' ' + totalStars());
     $('#home-foot').textContent = session
@@ -232,6 +315,48 @@
     renderDemo(false);
     clearInterval(demoT);
     demoT = setInterval(function () { if (current === 'accueil' && !document.hidden) { demoI++; renderDemo(true); } }, 4200);
+  }
+  /* vies (avec le temps avant la prochaine), indices et rallonges, dans les barres du haut */
+  function renderInv() {
+    var L = lives(), ms = nextLifeMs();
+    $$('.js-lives').forEach(function (e) { e.textContent = String(L.n); });
+    $$('.js-hints').forEach(function (e) { e.textContent = String(state.hints); });
+    $$('.js-plus').forEach(function (e) { e.textContent = String(state.plus); });
+    $$('.js-ltimer').forEach(function (e) { e.textContent = L.n < LMAX ? mmss(ms / 1000) : ''; e.hidden = L.n >= LMAX; });
+    $$('.js-timer').forEach(function (e) { e.textContent = mmss(ms / 1000); });
+  }
+  function tick() {
+    if (current === 'jeu' && G) { var tm = $('#g-time'); if (tm) tm.textContent = mmss(elapsed() / 1000); }
+    renderInv();
+  }
+  function openNoLives() {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Plus de vies'));
+      sh.append(el('div', { class: 'lives-big', 'aria-hidden': 'true' }, icon('i-heart', 'ic fill'), el('b', null, '0')));
+      sh.append(el('p', { class: 'line' }, 'Prochaine vie dans ', el('b', { class: 'js-timer' }, mmss(nextLifeMs() / 1000)), '.'));
+      sh.append(el('p', null, 'Une vie revient toutes les 20 minutes, jusqu’à 5. Les grands coffres, les combos et le cadeau du défi du jour remplissent aussi tes vies.'));
+      var d = today(), done = state.days[d.key] && (state.days[d.key].m || state.days[d.key].gave);
+      var act = el('div', { class: 'actions' });
+      if (!done) act.append(el('button', { type: 'button', class: 'btn go', onclick: function () { closeModal(); startDaily(); } }, icon('i-cal'), 'Jouer le défi du jour'));
+      act.append(el('button', { type: 'button', class: 'btn small', onclick: closeModal }, 'OK'));
+      sh.append(act);
+    });
+  }
+  function openInventory() {
+    openModal(function (sh) {
+      var L = lives();
+      sh.append(el('h3', { id: 'm-title' }, 'Vies et bonus'));
+      sh.append(el('ul', { class: 'inv' },
+        el('li', { class: 'k0' }, icon('i-heart', 'ic fill'), el('b', null, L.n + '/' + LMAX),
+          el('span', null, L.n < LMAX ? ['Vies : la prochaine revient dans ', el('b', { class: 'js-timer' }, mmss(nextLifeMs() / 1000)), '. '] : 'Vies : c’est plein. ',
+            'Rater un niveau, le recommencer ou voir sa solution en coûte une.')),
+        el('li', { class: 'k2' }, icon('i-bulb'), el('b', null, String(state.hints)), el('span', null, 'Indices : l’ampoule montre la lettre à changer, puis la nouvelle lettre.')),
+        el('li', { class: 'k3' }, icon('i-plus3'), el('b', null, String(state.plus)), el('span', null, 'Rallonges : 3 coups de plus dans un niveau, même quand ils sont tous joués.')),
+        el('li', { class: 'k1' }, icon('i-flame'), el('b', null, '×' + state.combo), el('span', null, 'Combo : nouveaux niveaux d’affilée en 3 étoiles. Prochain cadeau à ×' + nextCombo(state.combo) + '.')),
+        el('li', { class: 'k4' }, icon('i-cal'), el('b', null, String(streakNow())), el('span', null, 'Série du défi du jour : un cadeau chaque jour, un grand cadeau le 7e jour.'))));
+      sh.append(el('p', { class: 'muted' }, 'Coffres : un tous les 10 niveaux sur la carte, et un grand coffre à la fin de chaque monde.'));
+      sh.append(el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn go', onclick: closeModal }, 'OK')));
+    });
   }
   function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
   function standalone() { return navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
@@ -277,6 +402,7 @@
     var t = $('#lv-total');
     t.textContent = '';
     t.append(star(true), ' ' + total);
+    renderInv();
     var target = next || DATA.levels.length, ws = list.children[worldOf(target)];
     if (ws) {
       fillWorld(ws);
@@ -329,37 +455,74 @@
 
   /* ================= la partie ================= */
   var G = null;
-  function newGame(mode, n, chain, t0) {
-    var p = mode === 'niveau' ? DATA.levels[n - 1] : LW.daily(DATA, n);
+  /* la version du niveau pour ce joueur (ou celle de la partie en cours, si elle est toujours valable) */
+  function levelPair(n, cur) {
+    var lv = DATA.levels[n - 1];
+    if (cur && cur.a && LW.isVersion(lv, cur.a, cur.b)) return { n: n, a: cur.a, b: cur.b, par: lv.par };
+    if (cur && !cur.a) return { n: n, a: lv.a, b: lv.b, par: lv.par };   // partie commencée avant les versions personnelles
+    return LW.pick(lv, state.seed, state.reveal[n] || 0);
+  }
+  function newGame(mode, n, cur) {
+    var p = mode === 'niveau' ? levelPair(n, cur) : LW.daily(DATA, n);
     G = {
       mode: mode, n: n, key: mode === 'jour' ? p.key : null, a: p.a, b: p.b, par: p.par, L: p.a.length,
-      chain: [p.a], changed: [-1], draft: p.a.split(''), sel: -1, hint: null, done: false, won: false, gaveUp: false,
-      t0: t0 || Date.now()
+      max: mode === 'niveau' ? LW.maxMoves(p.par) : LW.MAX_COUPS, extra: 0, moves: 0,
+      log: [p.a], chain: [p.a], changed: [-1], draft: p.a.split(''), sel: -1, hint: null,
+      done: false, won: false, failed: false, gaveUp: false,
+      t0: (cur && cur.t0) || Date.now(), act: (cur && cur.act) || 0, run: 0
     };
-    if (Array.isArray(chain)) {
-      for (var i = 1; i < chain.length; i++) {
-        var w = chain[i], pos = LW.diff(G.chain[G.chain.length - 1], w);
+    var log = cur && (cur.log || cur.chain);
+    if (Array.isArray(log)) {
+      for (var i = 1; i < log.length; i++) {
+        var w = log[i];
+        if (w === LW.UNDO) { if (G.chain.length > 1) { G.chain.pop(); G.changed.pop(); G.log.push(w); } continue; }
+        var pos = LW.diff(G.chain[G.chain.length - 1], w);
         if (pos < 0 || !DICT.has(w) || G.chain.indexOf(w) >= 0 || w === G.b) break;
-        G.chain.push(w); G.changed.push(pos);
+        G.chain.push(w); G.changed.push(pos); G.log.push(w); G.moves++;
       }
       G.draft = G.chain[G.chain.length - 1].split('');
     }
+    if (cur && cur.extra > 0) { G.extra = cur.extra; G.max += cur.extra; }
+    if (G.moves >= G.max) G.max = G.moves + 1;   // partie commencée avec les anciennes règles : encore un coup
     saveCur();
   }
+  /* la partie en cours est enregistrée à chaque coup : un niveau et un défi du jour peuvent attendre */
   function saveCur() {
-    state.cur = G && !G.done ? { mode: G.mode, n: G.n, chain: G.chain.slice(), t0: G.t0 } : null;
+    if (!G) return;
+    var c = G.done ? null : { mode: G.mode, n: G.n, a: G.a, b: G.b, log: G.log.slice(), t0: G.t0, act: Math.round(elapsed()), extra: G.extra };
+    if (G.mode === 'niveau') state.cur = c; else state.curDay = c;
     persist(false);
   }
-  function startLevel(n) {
+  function hasMoves(c) { return !!c && ((c.log && c.log.length > 1) || (c.chain && c.chain.length > 1)); }
+  /* chrono de la partie : il ne tourne que quand la partie est à l'écran */
+  function elapsed() { return G ? G.act + (G.run ? Date.now() - G.run : 0) : 0; }
+  function clockRun() { if (G && !G.done && !G.run && current === 'jeu' && !document.hidden) G.run = Date.now(); }
+  function clockStop() { if (G && G.run) { G.act += Date.now() - G.run; G.run = 0; } }
+  function startLevel(n, force) {
     if (!DATA.levels[n - 1]) return;
-    var c = state.cur && state.cur.mode === 'niveau' && state.cur.n === n ? state.cur : null;
-    newGame('niveau', n, c && c.chain, c && c.t0);
+    var open = state.cur, c = open && open.n === n ? open : null;
+    if (!c && !force && hasMoves(open) && DATA.levels[open.n - 1]) { confirmSwitch(open.n, n); return; }
+    if (!c && !force && lives().n <= 0) { openNoLives(); return; }
+    newGame('niveau', n, c);
+    if (session && !c) api('start', { kind: 'niveau', n: n });
     go('jeu');
     if (!state.rules) { state.rules = true; persist(false); setTimeout(openRules, 250); }
   }
+  /* un autre niveau est commencé : le quitter compte comme un abandon */
+  function confirmSwitch(from, to) {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Niveau ' + from + ' en cours'));
+      sh.append(el('p', null, 'Tu as commencé le niveau ' + from + '. Le laisser pour le niveau ' + to + ' compte comme un abandon : tu perds une vie.'));
+      sh.append(el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'btn go', onclick: function () { closeModal(); startLevel(from); } }, 'Reprendre le niveau ' + from),
+        el('button', { type: 'button', class: 'btn small', id: 'switch-ok', onclick: function () {
+          closeModal(); loseLife(); state.cur = null; persist(true); startLevel(to, true);
+        } }, 'Jouer le niveau ' + to + ' (−1 vie)')));
+    });
+  }
   function startDaily() {
-    var d = today(), c = state.cur && state.cur.mode === 'jour' && state.cur.n === d.day ? state.cur : null;
-    newGame('jour', d.day, c && c.chain, c && c.t0);
+    var d = today(), c = state.curDay && state.curDay.n === d.day ? state.curDay : null;
+    newGame('jour', d.day, c);
     if (session && !c) api('start', { day: d.day });
     go('jeu');
   }
@@ -377,7 +540,11 @@
     renderLadder(o.newRow);
     renderCurrent(o.animPos);
     renderTarget();
-    $('#g-moves').textContent = plural(G.chain.length - 1, 'coup', 'coups');
+    var left = G.max - G.moves, mv = $('#g-moves');
+    mv.textContent = G.mode === 'niveau' ? G.moves + '/' + G.max + ' coups' : plural(G.moves, 'coup', 'coups');
+    mv.className = G.mode === 'niveau' && !G.won ? (left <= 1 ? 'last' : left <= 2 ? 'warn' : '') : '';
+    mv.setAttribute('aria-label', G.mode === 'niveau' ? G.moves + ' coups joués sur ' + G.max + ' permis' : plural(G.moves, 'coup joué', 'coups joués'));
+    $('#g-time').textContent = mmss(elapsed() / 1000);
     $('#g-goal').textContent = 'objectif ' + G.par;
     $('#btn-undo').disabled = G.done || G.chain.length < 2;
     $('#btn-hint').disabled = G.done;
@@ -522,22 +689,29 @@
     if (G.chain.indexOf(w) >= 0) { note('« ' + w + ' » est déjà écrit plus haut.'); shake(); sound('bad'); buzz(); return; }
     G.chain.push(w);
     G.changed.push(pos);
+    G.log.push(w);
+    G.moves++;
     G.sel = -1;
     G.hint = null;
     hideNote();
     if (w === G.b) { win(); return; }
+    if (G.moves >= G.max) { fail(); return; }
     saveCur();
     sound('ok');
     renderGame({ newRow: true, animPos: -1 });
+    var left = G.max - G.moves;
+    if (G.mode === 'niveau' && left <= 2) note(left === 1 ? 'Dernier coup !' : 'Plus que 2 coups !');
   }
   function undo() {
     if (!G || G.done || G.chain.length < 2) return;
     G.chain.pop(); G.changed.pop();
+    G.log.push(LW.UNDO);
     G.draft = last().split('');
     G.sel = -1; G.hint = null;
     saveCur();
     sound('erase');
     renderGame();
+    if (!state.tipUndo) { state.tipUndo = true; persist(false); note('Mot annulé : le coup joué reste compté.'); }
   }
   function useHint() {
     if (!G || G.done) return;
@@ -555,7 +729,7 @@
       note('Valide pour écrire « ' + next + ' ».', true);
       return;
     }
-    if (state.hints <= 0) { note('Plus d’indice : chaque niveau réussi en 3 étoiles en donne un.'); return; }
+    if (state.hints <= 0) { note('Plus d’indice : les coffres, les combos et le défi du jour en donnent.'); return; }
     state.hints--;
     persist(true);
     G.hint = { word: next, pos: pos, stage: 1 };
@@ -567,29 +741,127 @@
   }
 
   function win() {
-    var g = G, moves = g.chain.length - 1, st = LW.stars(moves, g.par), gained = false;
+    var g = G, moves = g.moves, st = LW.stars(moves, g.par);
+    clockStop();
     g.done = true; g.won = true;
-    var secs = Math.round((Date.now() - g.t0) / 1000);
-    var chest = false;
-    if (g.mode === 'niveau' && g.n % 10 === 0 && !state.chests[g.n]) { state.chests[g.n] = 1; state.hints = Math.min(HMAX, state.hints + 1); chest = true; }
+    var secs = Math.max(1, Math.round(elapsed() / 1000)), gifts = [], record = false, combo = 0, comboLost = false, unranked = false;
     if (g.mode === 'niveau') {
-      var old = state.lv[g.n];
-      if (st === 3 && (!old || old.s < 3)) { state.hints = Math.min(HMAX, state.hints + 1); gained = true; }
-      if (!old || moves < old.m) state.lv[g.n] = { m: moves, s: Math.max(st, old ? old.s : 0), c: g.chain.join(' ') };
+      var old = state.lv[g.n], better = !old || moves < old.m;
+      if (g.n % 10 === 0 && !state.chests[g.n]) {
+        state.chests[g.n] = 1;
+        gifts.push({ why: g.n % 50 === 0 ? 'Grand coffre du monde' : 'Coffre du niveau ' + g.n, list: chestGift(g.n) });
+      }
+      if (!old) {   // nouveau niveau : 3 étoiles font monter le combo, sinon il repart de zéro
+        if (st === 3) {
+          combo = ++state.combo;
+          var cg = comboGift(combo);
+          if (cg) gifts.push({ why: 'Combo ×' + combo, list: cg });
+        } else { comboLost = state.combo >= 2; state.combo = 0; }
+      }
+      record = !!(old && old.t && secs < old.t);
+      state.lv[g.n] = {
+        m: better ? moves : old.m, s: Math.max(st, old ? old.s : 0),
+        c: better ? g.chain.join(' ') : old.c, g: better ? g.log.join(' ') : (old.g || old.c),
+        t: old && old.t ? Math.min(old.t, secs) : secs
+      };
     } else {
       var od = state.days[g.key];
-      if (!od || !od.m || moves < od.m) state.days[g.key] = { m: moves, t: od && od.t ? od.t : secs, c: g.chain.join(' ') };
+      unranked = !!(od && od.gave);
+      if (!od || (!od.m && !od.gave)) {   // premier défi réussi aujourd'hui : la série continue, et un cadeau
+        var s = state.streak;
+        s.n = s.last === g.n - 1 ? s.n + 1 : s.last === g.n ? s.n : 1;
+        s.last = g.n;
+        gifts.push({ why: 'Cadeau du jour (série de ' + plural(s.n, 'jour', 'jours') + ')', list: dailyGift(s.n) });
+      }
+      record = !!(od && od.p && secs < od.p);
+      if (!od || !od.m || moves < od.m) state.days[g.key] = { m: moves, s: st, p: od && od.p ? Math.min(od.p, secs) : secs, c: g.chain.join(' '), gave: unranked || undefined };
+      else if (secs < (od.p || 1e9)) od.p = secs;
       trimDays();
     }
-    state.cur = null;
+    gifts.forEach(function (x) { give(x.list); });
+    state.invAt = Date.now();
+    saveCur();
     persist(true);
     keepForever();
     sound('win');
     renderGame();
-    var res = { g: g, moves: moves, stars: st, secs: secs, gained: gained, chest: chest, server: null };
+    var res = { g: g, moves: moves, stars: st, secs: secs, gifts: gifts, record: record, combo: combo, comboLost: comboLost, unranked: unranked };
     confetti();
-    var sent = submitResult(g);
+    var sent = unranked ? null : submitResult(g, secs);
     setTimeout(function () { if (G === g) openEnd(res, sent); }, 950);
+  }
+  /* plus de coups : une vie perdue tout de suite (même si l'appli se ferme), sauf si on prend une rallonge */
+  function fail() {
+    var g = G;
+    clockStop();
+    g.done = true; g.failed = true;
+    g.comboWas = state.combo;
+    if (g.mode === 'niveau') loseLife();
+    saveCur();
+    sound('bad'); buzz();
+    renderGame();
+    setTimeout(function () { if (G === g) openFail(g); }, 450);
+  }
+  function openFail(g) {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Plus de coups !'));
+      if (g.mode === 'jour') {
+        sh.append(el('p', null, 'Tu as joué les ' + g.max + ' coups permis. Recommence le défi : seul ton meilleur résultat compte.'));
+        sh.append(el('div', { class: 'actions' }, el('div', { class: 'two' },
+          el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); restartGame(true); } }, 'Recommencer'),
+          el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, 'Accueil'))));
+        return;
+      }
+      sh.append(el('p', null, 'Les ' + g.max + ' coups du niveau ' + g.n + ' sont joués : tu perds une vie.'));
+      if (state.plus > 0) {
+        sh.append(el('button', { type: 'button', class: 'btn go boost', id: 'fail-plus', onclick: function () { closeModal(); useBoost(); } },
+          icon('i-plus3'), el('span', null, 'Rallonge : +3 coups', el('small', null, 'Tu en as ' + state.plus + '. Ta vie est rendue.'))));
+      } else sh.append(el('p', { class: 'muted' }, 'Pas de rallonge (+3 coups) : les coffres, les combos et le défi du jour en donnent.'));
+      sh.append(livesLine());
+      sh.append(el('div', { class: 'actions' }, el('div', { class: 'two' },
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); startLevel(g.n); } }, 'Réessayer'),
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, 'Niveaux'))));
+    }, { lock: true });
+  }
+  function livesLine() {
+    var L = lives(), p = el('p', { class: 'lives-line' }, icon('i-heart', 'ic fill'));
+    if (L.n) p.append(el('span', null, 'Il te reste ' + plural(L.n, 'vie', 'vies') + '.'));
+    else p.append(el('span', null, 'Plus de vies : la prochaine revient dans ', el('b', { class: 'js-timer' }, mmss(nextLifeMs() / 1000)), '.'));
+    return p;
+  }
+  /* rallonge : +3 coups ; après « Plus de coups », la vie perdue est rendue et la partie continue */
+  function useBoost() {
+    var g = G;
+    if (!g || g.mode !== 'niveau' || g.won || g.gaveUp || state.plus <= 0) return;
+    state.plus--;
+    g.extra += PLUS; g.max += PLUS;
+    if (g.failed) {
+      g.failed = false; g.done = false;
+      var L = settleLives();
+      L.n = Math.min(LMAX, L.n + 1);
+      state.combo = g.comboWas || 0;
+    }
+    touchInv();
+    saveCur();
+    renderGame();
+    clockRun();
+    sound('hint');
+    note('Rallonge : +3 coups !', true);
+  }
+  /* recommencer : gratuit pour le défi du jour ; pour un niveau commencé, une vie (déjà payée si les coups sont épuisés) */
+  function restartGame(free) {
+    var g = G;
+    if (!g) return;
+    if (g.mode === 'niveau') {
+      if (!free && g.moves > 0 && !g.done) loseLife();
+      state.cur = null;
+      persist(true);
+      startLevel(g.n, true);
+    } else {
+      newGame('jour', g.n, { t0: g.t0, act: elapsed() });
+      renderGame();
+      clockRun();
+    }
   }
   var CONF = ['#ff5c8a', '#ff9f1c', '#ffd23f', '#2ec4b6', '#4d8bff', '#a066e8', '#6ccb3f'];
   function confetti() {
@@ -628,18 +900,18 @@
       var bs = el('div', { class: 'big-stars', 'aria-label': plural(res.stars, 'étoile', 'étoiles') });
       for (var k = 0; k < 3; k++) { var s = star(k < res.stars); if (k < res.stars) s.classList.add('pop'); bs.append(s); }
       sh.append(bs);
-      var line = el('p', { class: 'line' }, 'En ', el('b', null, plural(res.moves, 'coup', 'coups')), ', objectif ' + g.par);
-      if (g.mode === 'jour') line.append(', en ' + duree(res.secs));
-      line.append('.');
-      sh.append(line, pathEl(g.chain));
-      if (res.moves > g.par) {
+      sh.append(el('p', { class: 'line' }, 'En ', el('b', null, plural(res.moves, 'coup', 'coups')), ', objectif ' + g.par + ', en ' + duree(res.secs) + '.'));
+      if (res.record) sh.append(el('p', { class: 'record' }, icon('i-clock'), 'Nouveau record de temps !'));
+      sh.append(pathEl(g.chain));
+      if (g.mode === 'niveau' && res.moves > g.par) {
         var best = solution(g.a, g.b);
         if (best) { sh.append(el('p', { class: 'muted' }, 'Le chemin le plus court :')); sh.append(pathEl(best)); }
       }
-      if (res.chest) sh.append(el('div', { class: 'gift' }, icon('i-gift'), 'Coffre ouvert : +1 indice !'));
-      if (res.gained) sh.append(el('p', { class: 'muted' }, '3 étoiles : tu gagnes un indice.'));
-      var rank = el('p', { class: 'rank', id: 'end-rank' }, session ? 'Envoi du score…' : '');
-      if (!session) rank.append(el('span', { class: 'saved-here' }, localOk ? 'Enregistré sur ce téléphone. ' : ''), el('button', { type: 'button', class: 'link soft', onclick: function () { closeModal(); go('compte'); } }, 'Connecte-toi pour garder tes scores en ligne et entrer au classement.'));
+      res.gifts.forEach(function (x) { sh.append(el('div', { class: 'gift' }, icon('i-gift'), el('span', null, el('b', null, x.why), ' : ' + giftTxt(x.list)))); });
+      if (res.combo && !comboGift(res.combo)) sh.append(el('p', { class: 'combo-line' }, icon('i-flame'), 'Combo ×' + res.combo + ' : prochain cadeau à ×' + nextCombo(res.combo) + '.'));
+      if (res.comboLost) sh.append(el('p', { class: 'combo-line off' }, icon('i-flame'), 'Combo perdu : il faut 3 étoiles pour le garder.'));
+      var rank = el('p', { class: 'rank', id: 'end-rank' }, res.unranked ? 'Pas classé : tu as vu la solution de ce défi.' : session ? 'Envoi du score…' : '');
+      if (!session && !res.unranked) rank.append(el('span', { class: 'saved-here' }, localOk ? 'Enregistré sur ce téléphone. ' : ''), el('button', { type: 'button', class: 'link soft', onclick: function () { closeModal(); go('compte'); } }, 'Connecte-toi pour garder tes scores en ligne et entrer au classement.'));
       sh.append(rank);
       var act = el('div', { class: 'actions' });
       if (g.mode === 'niveau') {
@@ -661,14 +933,29 @@
       if (!box) return;
       if (!r) { box.textContent = 'Pas de réseau : le score sera envoyé plus tard.'; return; }
       if (r.status !== 200) { box.textContent = r.error ? 'Score refusé : ' + r.error : 'Le serveur n’a pas pu enregistrer ce score.'; return; }
-      if (g.mode === 'jour') box.textContent = rankTxt(r.rank) + ' sur ' + r.count + ' aujourd’hui.';
+      if (r.hidden) box.textContent = 'Score enregistré. Ton compte est en vérification : tu n’apparais pas au classement pour l’instant.';
+      else if (g.mode === 'jour') box.textContent = rankTxt(r.rank) + ' sur ' + r.count + ' aujourd’hui.';
       else box.textContent = 'Classement des étoiles : ' + rankTxt(r.rank) + ' avec ' + r.stars + ' étoiles.';
     });
   }
+  function fit(w, b) { var k = 0; for (var i = 0; i < w.length; i++) if (w[i] === b[i]) k++; return k; }
+  /* une case par mot joué : vert = une lettre de plus à sa place, jaune = détour, blanc = mot annulé */
+  function shareGrid(g) {
+    var marks = [], stack = [{ w: g.a, i: -1 }];
+    g.log.slice(1).forEach(function (w) {
+      if (w === LW.UNDO) { var top = stack.pop(); if (top && top.i >= 0) marks[top.i] = '⬜'; return; }
+      marks.push(fit(w, g.b) > fit(stack[stack.length - 1].w, g.b) ? '🟩' : '🟨');
+      stack.push({ w: w, i: marks.length - 1 });
+    });
+    return marks.join('');
+  }
+  var lastShare = '';
   function shareDaily(g, res) {
-    var stars = '';
+    var stars = '', s = streakNow();
     for (var k = 0; k < 3; k++) stars += k < res.stars ? '★' : '☆';
-    var text = 'Liloword, défi du ' + dateLabel(g.key) + ' : ' + g.a + ' → ' + g.b + ' en ' + plural(res.moves, 'coup', 'coups') + ' (objectif ' + g.par + ') ' + stars;
+    var text = 'Liloword · défi du ' + dateLabel(g.key) + '\n' + shareGrid(g) + '\n' + plural(res.moves, 'coup', 'coups') + ' (objectif ' + g.par + ') ' + stars + ' · ' + mmss(res.secs)
+      + (s > 1 ? '\nSérie : ' + s + ' jours' : '');
+    lastShare = text;
     if (navigator.share) { navigator.share({ title: 'Liloword', text: text, url: SITE }).catch(function () { /* partage annulé */ }); return; }
     if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + SITE).then(function () { toast('Résultat copié : colle-le où tu veux.', 'good'); }, function () { toast(text); });
     else toast(text);
@@ -676,9 +963,11 @@
   function giveUp() {
     var g = G;
     if (!g || g.done) return;
+    clockStop();
     g.done = true; g.gaveUp = true;
     if (g.mode === 'jour' && !(state.days[g.key] && state.days[g.key].m)) state.days[g.key] = { gave: true };
-    state.cur = null;
+    if (g.mode === 'niveau') { state.reveal[g.n] = (state.reveal[g.n] || 0) + 1; loseLife(); }
+    saveCur();
     persist(true);
     renderGame();
     var sol = solution(g.a, g.b);
@@ -688,7 +977,8 @@
         sh.append(el('p', { class: 'line' }, 'En ', el('b', null, plural(sol.length - 1, 'coup', 'coups')), ' :'));
         sh.append(pathEl(sol));
       }
-      sh.append(el('p', { class: 'muted' }, g.mode === 'jour' ? 'Cette partie ne compte pas pour le classement du jour.' : 'Le niveau n’est pas validé : rejoue-le pour avancer.'));
+      sh.append(el('p', { class: 'muted' }, g.mode === 'jour' ? 'Ce défi ne compte plus pour toi au classement du jour.' : 'Le niveau n’est pas validé. La prochaine fois, ce sera une autre version du niveau : cette solution ne marchera plus.'));
+      if (g.mode === 'niveau') sh.append(livesLine());
       sh.append(el('div', { class: 'actions' }, el('div', { class: 'two' },
         el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); if (g.mode === 'niveau') startLevel(g.n); else startDaily(); } }, 'Rejouer'),
         el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, g.mode === 'niveau' ? 'Niveaux' : 'Accueil'))));
@@ -697,19 +987,34 @@
   function leaveGame() { back(G && G.mode === 'niveau' ? 'niveaux' : 'accueil'); }
   function openMore() {
     openModal(function (sh) {
-      sh.append(el('h3', { id: 'm-title' }, G.mode === 'niveau' ? 'Niveau ' + G.n : 'Défi du jour'));
-      sh.append(el('p', null, 'Passe de ' + G.a + ' à ' + G.b + ' : objectif ' + plural(G.par, 'coup', 'coups') + '.'));
-      sh.append(el('div', { class: 'actions' },
-        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); var g = G; newGame(g.mode, g.n, null, g.mode === 'jour' ? g.t0 : null); renderGame(); } }, icon('i-retry'), 'Recommencer'),
-        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); confirmGiveUp(); } }, icon('i-flag'), 'Voir une solution'),
+      var lvl = G.mode === 'niveau', started = lvl && G.moves > 0 && !G.done;
+      sh.append(el('h3', { id: 'm-title' }, lvl ? 'Niveau ' + G.n : 'Défi du jour'));
+      sh.append(el('p', null, 'Passe de ' + G.a + ' à ' + G.b + ' : objectif ' + plural(G.par, 'coup', 'coups') + (lvl ? ', ' + G.max + ' coups permis.' : '.')));
+      var act = el('div', { class: 'actions' });
+      if (lvl && !G.done) act.append(el('button', { type: 'button', class: 'btn small', id: 'more-plus', disabled: state.plus <= 0, onclick: function () { closeModal(); useBoost(); } },
+        icon('i-plus3'), 'Rallonge : +3 coups (' + state.plus + ')'));
+      act.append(
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); if (started) confirmRestart(); else restartGame(true); } }, icon('i-retry'), started ? 'Recommencer (−1 vie)' : 'Recommencer'),
+        el('button', { type: 'button', class: 'btn small', disabled: G.done, onclick: function () { closeModal(); confirmGiveUp(); } }, icon('i-flag'), lvl ? 'Voir une solution (−1 vie)' : 'Voir une solution'),
         el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); openRules(); } }, icon('i-help'), 'Comment jouer'),
-        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, icon('i-back'), 'Quitter (la partie est gardée)')));
+        el('button', { type: 'button', class: 'btn small', onclick: function () { closeModal(); leaveGame(); } }, icon('i-back'), 'Quitter (la partie est gardée)'));
+      sh.append(act);
+    });
+  }
+  function confirmRestart() {
+    openModal(function (sh) {
+      sh.append(el('h3', { id: 'm-title' }, 'Recommencer ?'));
+      sh.append(el('p', null, 'Recommencer un niveau commencé coûte une vie.'));
+      sh.append(livesLine());
+      sh.append(el('div', { class: 'actions' }, el('div', { class: 'two' },
+        el('button', { type: 'button', class: 'btn small danger', id: 'restart-ok', onclick: function () { closeModal(); restartGame(false); } }, 'Recommencer'),
+        el('button', { type: 'button', class: 'btn small', onclick: closeModal }, 'Continuer'))));
     });
   }
   function confirmGiveUp() {
     openModal(function (sh) {
       sh.append(el('h3', { id: 'm-title' }, 'Abandonner ?'));
-      sh.append(el('p', null, G.mode === 'jour' ? 'Tu verras une solution, mais le défi du jour ne comptera pas pour toi au classement.' : 'Tu verras une solution ; le niveau ne sera pas validé.'));
+      sh.append(el('p', null, G.mode === 'jour' ? 'Tu verras une solution, mais le défi du jour ne comptera pas pour toi au classement.' : 'Tu verras une solution, mais tu perds une vie, et le niveau passera à une autre version.'));
       sh.append(el('div', { class: 'actions' }, el('div', { class: 'two' },
         el('button', { type: 'button', class: 'btn small danger', onclick: function () { closeModal(); giveUp(); } }, 'Abandonner'),
         el('button', { type: 'button', class: 'btn small', onclick: closeModal }, 'Continuer'))));
@@ -728,7 +1033,10 @@
         el('li', null, 'Arrive au mot en vert en un minimum de coups. L’objectif est le chemin le plus court avec des mots courants : avec des mots rares, on peut parfois le battre.'),
         el('li', null, 'Une étoile sur un bonbon veut dire que la lettre est déjà à sa place.', ex),
         el('li', null, 'Objectif atteint : 3 étoiles. Jusqu’à 2 coups de plus : 2 étoiles. Au-delà : 1 étoile.'),
-        el('li', null, 'L’ampoule montre la lettre à changer ; touche-la une deuxième fois pour voir la nouvelle lettre. Chaque niveau réussi en 3 étoiles donne un indice, et chaque coffre de la carte aussi.')));
+        el('li', null, 'Chaque mot validé compte pour un coup, même si tu l’annules. Un niveau a un nombre de coups permis : s’ils sont tous joués, tu perds une vie.'),
+        el('li', null, 'Tu as 5 vies ; une revient toutes les 20 minutes. Recommencer un niveau commencé ou voir sa solution coûte aussi une vie.'),
+        el('li', null, 'Bonus : l’ampoule montre la lettre à changer (touche-la encore pour la nouvelle lettre), la rallonge donne 3 coups de plus. Tu les gagnes dans les coffres (tous les 10 niveaux), avec les combos (nouveaux niveaux d’affilée en 3 étoiles) et avec le cadeau du défi du jour.'),
+        el('li', null, 'Chaque joueur a sa propre version de chaque niveau : donner ses réponses n’aide pas les autres.')));
       sh.append(el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn go', onclick: closeModal }, 'C’est parti')));
     });
   }
@@ -757,6 +1065,7 @@
   }
 
   /* ================= serveur : comptes, sauvegarde, classements ================= */
+  var meHidden = false;
   var auth = null, session = null, player = null, saveT = 0, signedFor = null, justSigned = /[?&]code=/.test(location.search);
   function api(op, body, ms, keepalive) {
     var headers = { 'Content-Type': 'application/json' };
@@ -765,7 +1074,7 @@
       if (session) headers.Authorization = 'Bearer ' + session.access_token;
       var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms || 10000);
       return fetch(C.fn, { method: 'POST', headers: headers, body: JSON.stringify(Object.assign({ op: op }, body || {})), signal: ctl.signal, keepalive: !!keepalive })
-        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.status = r.status; return j; }); })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.status = r.status; if (typeof j.now === 'number') skew = j.now - Date.now(); return j; }); })
         .catch(function () { return { status: 0 }; })
         .then(function (j) { clearTimeout(t); return j; });
     });
@@ -788,18 +1097,24 @@
     clearTimeout(saveT);
     if (!session || !saveDirty) return Promise.resolve(null);
     saveDirty = false;
-    return api('save', { data: { hints: state.hints, days: state.days, chests: state.chests } }, 10000, keepalive === true).then(function (r) {
+    return api('save', { data: saveBlob() }, 10000, keepalive === true).then(function (r) {
       if (r.status !== 200) saveDirty = true;   // repartira toute seule au retour du réseau ou à la prochaine ouverture
       return saved(r);
     });
+  }
+  /* ce qui part en ligne en plus des niveaux : bonus, vies, combo, série, coffres, versions vues, graine, défis */
+  function saveBlob() {
+    return { hints: state.hints, plus: state.plus, lives: state.lives, combo: state.combo, streak: state.streak, invAt: state.invAt,
+      chests: state.chests, reveal: state.reveal, seed: state.seed, days: state.days };
   }
   function syncTxt() {
     if (!session) return localTxt();
     if (netFail || state.pend.length) return 'Sauvegarde automatique : en attente du réseau, elle partira toute seule.';
     return 'Sauvegarde automatique en ligne : à jour' + (state.synced ? ', ' + when(state.synced) : '') + '.';
   }
-  function submitResult(g) {
-    var item = g.mode === 'niveau' ? { kind: 'niveau', n: g.n, chain: g.chain.slice() } : { kind: 'jour', day: g.n, chain: g.chain.slice() };
+  function submitResult(g, secs) {
+    var item = { kind: g.mode, log: g.log.join(' '), chain: g.chain.slice(), secs: secs };
+    if (g.mode === 'niveau') item.n = g.n; else item.day = g.n;
     if (!session) return null;
     return api('submit', item).then(function (r) {
       if (r.status === 0 || r.status >= 500) { queue(item); return null; }
@@ -866,18 +1181,31 @@
       if (r.status !== 200) { if (r.status === 0 || r.status >= 500) netFail = true; if (!quiet) toast('Connecté. Le serveur ne répond pas pour l’instant.'); return; }
       player = r.player;
       var srv = {};
+      meHidden = !!r.hidden;
       (r.levels || []).forEach(function (x) {
         srv[x[0]] = x;
-        var loc = state.lv[x[0]];
-        if (!loc || x[1] < loc.m || (x[1] === loc.m && x[2] > loc.s)) state.lv[x[0]] = { m: x[1], s: Math.max(x[2], loc ? loc.s : 0), c: x[3] };
+        var loc = state.lv[x[0]], tm = x[4] && loc && loc.t ? Math.min(x[4], loc.t) : (x[4] || (loc && loc.t) || undefined);
+        if (!loc || x[1] < loc.m || (x[1] === loc.m && x[2] > loc.s)) state.lv[x[0]] = { m: x[1], s: Math.max(x[2], loc ? loc.s : 0), c: x[3], g: x[5] || x[3], t: tm };
+        else if (tm) loc.t = tm;
       });
       var up = [];
       Object.keys(state.lv).forEach(function (n) {
         var loc = state.lv[n], s = srv[n];
-        if (loc.c && (!s || loc.m < s[1])) up.push([+n, loc.c]);
+        if ((loc.g || loc.c) && (!s || loc.m < s[1])) up.push([+n, loc.g || loc.c, loc.t || null]);
       });
+      up.sort(function (a, b) { return a[0] - b[0]; });
       if (r.save && typeof r.save === 'object') {
-        if (typeof r.save.hints === 'number') state.hints = Math.max(state.hints, Math.min(HMAX, r.save.hints));
+        var sv = r.save;
+        if (sv.seed > 0) state.seed = sv.seed;   // les mêmes versions des niveaux sur tous les appareils
+        if (typeof sv.invAt === 'number' && sv.invAt > state.invAt) {   // bonus et vies : la sauvegarde la plus récente gagne
+          if (typeof sv.hints === 'number') state.hints = Math.min(HMAX, Math.max(0, sv.hints));
+          if (typeof sv.plus === 'number') state.plus = Math.min(PMAX, Math.max(0, sv.plus));
+          if (sv.lives && typeof sv.lives.n === 'number') state.lives = { n: Math.min(LMAX, Math.max(0, sv.lives.n)), at: +sv.lives.at || 0 };
+          if (typeof sv.combo === 'number') state.combo = Math.max(0, sv.combo);
+          state.invAt = sv.invAt;
+        } else if (typeof sv.invAt !== 'number' && typeof sv.hints === 'number') state.hints = Math.max(state.hints, Math.min(HMAX, sv.hints));
+        if (sv.streak && typeof sv.streak.n === 'number' && (sv.streak.last > state.streak.last || (sv.streak.last === state.streak.last && sv.streak.n > state.streak.n))) state.streak = { n: sv.streak.n, last: sv.streak.last };
+        if (sv.reveal && typeof sv.reveal === 'object') Object.keys(sv.reveal).forEach(function (k) { var v = +sv.reveal[k]; if (/^\d+$/.test(k) && v > (state.reveal[k] || 0)) state.reveal[k] = Math.min(v, 99); });
         if (r.save.chests && typeof r.save.chests === 'object') Object.keys(r.save.chests).forEach(function (k) { if (/^\d+$/.test(k)) state.chests[k] = 1; });
         if (r.save.days && typeof r.save.days === 'object') Object.keys(r.save.days).forEach(function (k) {
           var a = state.days[k], b = r.save.days[k];
@@ -1011,7 +1339,8 @@
   function renderAccount() {
     var box = $('#acc-box');
     box.textContent = '';
-    var prog = el('p', { class: 'acct-line' }, 'Progression : ', el('b', null, plural(levelsDone(), 'niveau', 'niveaux')), ', ', el('b', null, plural(totalStars(), 'étoile', 'étoiles')), ', ' + plural(state.hints, 'indice', 'indices') + '.');
+    var prog = el('p', { class: 'acct-line' }, 'Progression : ', el('b', null, plural(levelsDone(), 'niveau', 'niveaux')), ', ', el('b', null, plural(totalStars(), 'étoile', 'étoiles')),
+      '. Bonus : ' + plural(state.hints, 'indice', 'indices') + ', ' + plural(state.plus, 'rallonge', 'rallonges') + ', ' + lives().n + ' vies sur ' + LMAX + '.');
     var status = el('p', { class: 'acct-sync' + (localOk ? '' : ' bad') + (session && (netFail || state.pend.length) ? ' wait' : '') }, icon(session ? 'i-cloud' : 'i-phone'), syncTxt());
     if (!session) {
       box.append(el('h3', { class: 'h-board' }, 'Mon compte'),
@@ -1083,7 +1412,10 @@
           el('span', { class: 'p' }, String(i + 1)), el('span', { class: 'nm' }, x.pseudo), v));
       });
       me.textContent = '';
-      if (r.mine) {
+      if (r.mine && r.mine.hidden) {
+        me.hidden = false;
+        me.append(el('span', null, 'Ton compte est en vérification : tu n’apparais pas au classement pour l’instant.'));
+      } else if (r.mine) {
         me.hidden = false;
         me.append(el('span', null, 'Ta place : ' + rankTxt(r.mine.rank)),
           el('span', null, rkTab === 'jour' ? plural(r.mine.moves, 'coup', 'coups') : plural(r.mine.stars, 'étoile', 'étoiles')));
@@ -1124,10 +1456,13 @@
   function onVisibility() {
     if (document.hidden) {
       hiddenAt = Date.now();
+      if (G && !G.done) { clockStop(); saveCur(); }
       sendSave(true);
       if (reloadWhenFree) location.reload();   // la nouvelle version se charge sans qu'on le voie
       return;
     }
+    clockRun();
+    renderInv();
     if (Date.now() - hiddenAt > 60000) {
       if (swReg) swReg.update().catch(function () { /* hors ligne */ });
       if (session && Date.now() - lastPull > 60000) onSignedIn(true, true);   // ce qui a été joué sur un autre appareil
@@ -1159,6 +1494,7 @@
           break;
         }
         case 'btn-daily': startDaily(); break;
+        case 'btn-inv': case 'btn-inv2': openInventory(); break;
         case 'btn-levels': go('niveaux'); break;
         case 'btn-ranks': go('classement'); break;
         case 'btn-rules': openRules(); break;
@@ -1201,7 +1537,8 @@
     registerSW();
     var authReady = self.SupabaseAuth ? initAuth() : Promise.resolve();
     loadData().then(function () {
-      if (state.cur && state.cur.mode === 'jour' && state.cur.n !== today().day) { state.cur = null; persist(false); }
+      if (state.curDay && state.curDay.n !== today().day) { state.curDay = null; persist(false); }
+      setInterval(tick, 1000);
       route();
       var g0 = new URLSearchParams(location.search).get('go');
       if (g0) {
@@ -1216,6 +1553,7 @@
     });
   }
   /* accès en lecture pour les tests automatiques */
-  self.LILOAPP = { game: function () { return G; }, state: function () { return state; }, dict: function () { return DICT; }, data: function () { return DATA; }, solution: solution, screen: function () { return current; } };
+  self.LILOAPP = { game: function () { return G; }, state: function () { return state; }, dict: function () { return DICT; }, data: function () { return DATA; }, solution: solution, screen: function () { return current; },
+    lives: function () { return lives().n; }, nextLife: nextLifeMs, elapsed: elapsed, skew: function () { return skew; }, lastShare: function () { return lastShare; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

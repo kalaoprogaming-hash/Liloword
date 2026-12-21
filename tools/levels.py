@@ -63,6 +63,7 @@ ARTS FEES MERS NOMS MOTS BONS MECS LOIS JEUX HAUTS TAULE FRIC FLIC PIGE MARRER P
 MENU QUANT LORS DURANT DELA CERTES VOIRE TELLE AISE SOUS HERE TOPO GALA CINE TELE RADIO VIDEO DEPEND
 BILL BOYS BUSH BOOM BANG LOVE MISS MAYA LORI JULES MARC TARA DONNA MOLLO REGLO GERBER PIPI NANA DEBILE MAFIA SURVIT
 PARTIT RENDRA SUIVRA VENDRA DIRA PERD SERT FUIT BOIT HAIS TAIS DORS PLAINS LUIS TUES TUANT NOYE CHUT AMEN INDE MILE
+FRITZ BAISEE CRISSE FUYEZ SAURA VIVRAI CROIRA PLAIRA TROUVA PLAISE PUISSE CRAINS REPARS DATANT BASANT BOUGRE
 MINI LASER COCA BACON MOTEL LESTER NATALE PIPER CAPTE MATER VAUX TIRS SONS TELS VIES VUES LIES PRIMO SENTE SENSEE
 SENTIE TORDUE PENDUE FONDEE CAUSEE SERREE GLACEE AIMEE LIEE BRULEE VOLEE GELE CREE CRIE COULE ROULE NOMME AMENE
 RANGE TAPE VISE VIRE VERSE PESE CROISE DEFILE DEFAIT TRUQUE BATTU MORDU FONDU SOUMIS DETENU TIRANT MENANT LISANT
@@ -186,6 +187,9 @@ def main():
     ap.add_argument('freq')
     ap.add_argument('--stats', action='store_true')
     ap.add_argument('--ajouter', type=int, default=0, help="garde src/niveaux.txt et ajoute des niveaux jusqu'à ce total")
+    ap.add_argument('--variantes', type=int, default=0,
+                    help="garde les niveaux et les défis, et donne à chaque niveau (sauf le 1) ce nombre de versions en tout : "
+                         "même longueur, même objectif, mots différents ; chaque joueur reçoit la sienne")
     a = ap.parse_args()
 
     mots = read_dict()
@@ -261,19 +265,26 @@ def main():
 
     usage = collections.Counter()
 
-    def tirer(L, par, interdites, plafonds=(1, 2, 3, 4)):
-        cands = paires[(L, par)]
-        for plafond in plafonds:          # d'abord des mots jamais vus en départ/arrivée, puis on accepte d'en revoir
-            for fenetre in (150, 400, 1000, len(cands)):
-                libres = [c for c in cands[:fenetre] if usage[c[1]] < plafond and usage[c[2]] < plafond and (c[1], c[2]) not in interdites]
-                rng.shuffle(libres)
-                for minimum in (3, 2):
-                    for _, w, v in libres[:300]:
-                        if chemins(L, w, v) >= minimum:
-                            return (w, v) if rng.random() < 0.5 else (v, w)
-        raise SystemExit(f'aucune partie pour {L} lettres, objectif {par}')
+    simples = collections.Counter()
 
-    if a.ajouter:
+    def tirer(L, par, interdites, plafonds=(1, 2, 3, 4), minimums=(3, 2), essais=300):
+        cands = paires[(L, par)]
+        for minimum in minimums:           # au moins 2 plus courts chemins si possible ; 1 seul en dernier recours
+            for plafond in plafonds:          # d'abord des mots jamais vus en départ/arrivée, puis on accepte d'en revoir
+                for fenetre in (150, 400, 1000, len(cands)):
+                    libres = [c for c in cands[:fenetre] if usage[c[1]] < plafond and usage[c[2]] < plafond and (c[1], c[2]) not in interdites]
+                    rng.shuffle(libres)
+                    for _, w, v in libres[:essais]:
+                        if chemins(L, w, v) >= minimum:
+                            if minimum == 1:
+                                simples[(L, par)] += 1
+                            return (w, v) if rng.random() < 0.5 else (v, w)
+        pris = sum(1 for c in cands if (c[1], c[2]) in interdites)
+        pleins = sum(1 for c in cands if (c[1], c[2]) not in interdites and (usage[c[1]] >= plafonds[-1] or usage[c[2]] >= plafonds[-1]))
+        raise SystemExit(f'aucune partie pour {L} lettres, objectif {par} : {len(cands)} paires, {pris} déjà prises, {pleins} avec un mot trop revu')
+
+    variantes = {}
+    if a.ajouter or a.variantes:
         anciens, jours, dans_jours = [], [], False
         for line in (ROOT / 'src' / 'niveaux.txt').read_text('utf-8').splitlines():
             if line.startswith('#JOURS'):
@@ -286,19 +297,48 @@ def main():
                 jours.append((p[0], p[1], int(p[2])))
             else:
                 anciens.append((int(p[0]), p[1], p[2], int(p[3])))
+                if a.ajouter and len(p) > 4:
+                    variantes[int(p[0])] = [(p[i], p[i + 1]) for i in range(4, len(p) - 1, 2)]
         deja = set()
         for _, w, v, _ in anciens:
             usage.update([w, v]); deja.update({(w, v), (v, w)})
         for w, v, _ in jours:
             deja.update({(w, v), (v, w)})
         niveaux = list(anciens)
-        for n in range(len(anciens) + 1, a.ajouter + 1):
+        for n in range(len(anciens) + 1, max(a.ajouter, len(anciens)) + 1):
             L, par = plan_suite(n)
             w, v = tirer(L, par, deja, plafonds=(2, 3, 4, 5, 6, 8))
             usage.update([w, v])
             deja.update({(w, v), (v, w)})
             niveaux.append((n, w, v, par))
         print('niveaux gardés', len(anciens), '| ajoutés', len(niveaux) - len(anciens), '| défis gardés', len(jours))
+        if a.variantes:
+            # mots devenus interdits en départ/arrivée : on remplace la paire, seulement là où personne n'a pu jouer
+            # (niveaux après 300, défis à plus de 30 jours de l'origine)
+            for i, (n, w, v, par) in enumerate(niveaux):
+                if n > 300 and (w in PAS_EN_BOUT or v in PAS_EN_BOUT):
+                    x, y = tirer(len(w), par, deja, plafonds=(2, 3, 4, 5, 6, 8))
+                    usage.update([x, y]); deja.update({(x, y), (y, x)})
+                    print('niveau', n, ':', w, v, '→', x, y)
+                    niveaux[i] = (n, x, y, par)
+            for i, (w, v, par) in enumerate(jours):
+                if i > 30 and (w in PAS_EN_BOUT or v in PAS_EN_BOUT):
+                    x, y = tirer(len(w), par, deja, plafonds=(2, 3, 4, 6))
+                    usage.update([x, y]); deja.update({(x, y), (y, x)})
+                    print('défi', i, ':', w, v, '→', x, y)
+                    jours[i] = (x, y, par)
+            # une version de plus pour chaque niveau, tour après tour : jamais une paire déjà vue (niveaux, versions, défis)
+            variantes = {n: [] for n, *_ in niveaux}
+            for k in range(1, a.variantes):
+                for n, w0, v0, par in niveaux:
+                    if n == 1:
+                        continue                      # le niveau 1 (VOIR → SOIN) est le même pour tous : c'est l'exemple des règles
+                    x, y = tirer(len(w0), par, deja, plafonds=(3, 4, 5, 6, 8, 10, 12, 16, 20), minimums=(2, 1), essais=None)
+                    usage.update([x, y])
+                    deja.update({(x, y), (y, x)})
+                    variantes[n].append((x, y))
+            print('versions par niveau', a.variantes, '| mot le plus revu en départ/arrivée :', max(usage.values()), 'fois',
+                  '| mots revus plus de 8 fois :', sum(1 for c in usage.values() if c > 8), '| un seul plus court chemin :', dict(simples))
     else:
         niveaux = [(1, 'VOIR', 'SOIN', 2)]
         assert dist[4]['VOIR'].get('SOIN') == 2
@@ -321,7 +361,8 @@ def main():
 
 
     lines = ['#LILOWORD-NIVEAUX 1', '# niveau départ arrivée objectif']
-    lines += [f'{n} {w} {v} {p}' for n, w, v, p in niveaux]
+    lines[1] = '# niveau départ arrivée objectif [autres versions : départ arrivée ...]'
+    lines += [' '.join([str(n), w, v, str(p)] + [x for c in variantes.get(n, []) for x in c]) for n, w, v, p in niveaux]
     lines += [f'#JOURS {JOURS_DEPUIS}', '# départ arrivée objectif (un par jour, en boucle)']
     lines += [f'{w} {v} {p}' for w, v, p in jours]
     (ROOT / 'src' / 'niveaux.txt').write_text('\n'.join(lines) + '\n', 'utf-8')

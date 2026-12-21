@@ -2,7 +2,7 @@
 
   python3 tools/test.py
 
-Le serveur simulé vérifie chaque échelle comme la fonction Edge (mêmes fichiers de mots et de niveaux).
+Le serveur simulé rejoue chaque partie comme la fonction Edge (mêmes fichiers de mots et de niveaux, versions comprises).
 """
 import base64
 import datetime
@@ -26,13 +26,17 @@ FN = SB + '/functions/v1/liloword'
 fails, errors = [], []
 
 WORDS = {l.strip() for l in (DOCS / 'mots.txt').read_text('utf-8').splitlines() if l.strip() and not l.startswith('#')}
-LEVELS, DAYS, EPOCH = [], [], None
+LEVELS, VERSIONS, DAYS, EPOCH = [], [], [], None
 for line in (DOCS / 'niveaux.txt').read_text('utf-8').splitlines():
     if line.startswith('#JOURS'):
         EPOCH = datetime.date.fromisoformat(line.split()[1])
     elif line and not line.startswith('#'):
         p = line.split()
-        (DAYS if EPOCH else LEVELS).append((p[-3], p[-2], int(p[-1])))
+        if EPOCH:
+            DAYS.append((p[0], p[1], int(p[2])))
+        else:
+            LEVELS.append((p[1], p[2], int(p[3])))
+            VERSIONS.append({(p[1], p[2])} | {(p[i], p[i + 1]) for i in range(4, len(p) - 1, 2)})
 TODAY = (datetime.datetime.now(datetime.timezone.utc).date() - EPOCH).days
 
 
@@ -47,6 +51,29 @@ def check(a, b, chain):
         if i and sum(x != y for x, y in zip(chain[i - 1], w)) != 1:
             return None
     return len(chain) - 1
+
+
+def replay(log):
+    """Comme LW.replay : « DEPART MOT < MOT … » → (départ, arrivée, coups, échelle) ou None."""
+    toks = log.split() if isinstance(log, str) else log
+    if not isinstance(toks, list) or not 2 <= len(toks) <= 122 or toks[0] not in WORDS:
+        return None
+    chain, moves = [toks[0]], 0
+    for i, w in enumerate(toks[1:], 1):
+        if w == '<':
+            if len(chain) < 2 or i == len(toks) - 1:
+                return None
+            chain.pop()
+            continue
+        if not isinstance(w, str) or len(w) != len(chain[0]) or w not in WORDS or w in chain or sum(x != y for x, y in zip(chain[-1], w)) != 1:
+            return None
+        chain.append(w)
+        moves += 1
+        if moves > 60:
+            return None
+    if toks.index(chain[-1]) != len(toks) - 1:
+        return None
+    return chain[0], chain[-1], moves, chain
 
 
 def stars(m, par):
@@ -71,9 +98,9 @@ SESSION = {'access_token': TOKEN, 'token_type': 'bearer', 'expires_in': 3600, 'e
 class FakeServer:
     """Imite la fonction Edge « liloword » : jeton exigé, échelles vérifiées, meilleurs scores gardés."""
 
-    def __init__(self, levels=None, save=None):
+    def __init__(self, levels=None, save=None, skew=0):
         self.player, self.save, self.levels, self.daily = None, save, dict(levels or {}), {}
-        self.calls, self.batches, self.started = [], [], set()
+        self.calls, self.batches, self.started, self.lstarted, self.skew = [], [], set(), set(), skew
 
     def totals(self):
         return sum(v[1] for v in self.levels.values()), len(self.levels)
@@ -105,7 +132,8 @@ class FakeServer:
         elif not authed:
             code, out = 401, {'error': 'connexion requise'}
         elif op == 'me':
-            out = {'player': self.player, 'save': self.save, 'levels': [[n, v[0], v[1], v[2]] for n, v in sorted(self.levels.items())]}
+            out = {'player': self.player, 'save': self.save, 'hidden': False,
+                   'levels': [[n, v[0], v[1], v[2], v[3] if len(v) > 3 else None, v[4] if len(v) > 4 and v[4] else v[2]] for n, v in sorted(self.levels.items())]}
         elif op == 'pseudo':
             p = b.get('pseudo', '')
             if p.lower() == 'pris':
@@ -116,12 +144,16 @@ class FakeServer:
         elif op == 'save':
             self.save = b.get('data')
             out = {'ok': True}
+        elif op == 'start' and b.get('kind') == 'niveau':
+            self.lstarted.add(b.get('n'))
+            out = {'ok': True}
         elif op == 'start':
             self.started.add(b.get('day'))
             out = {'ok': True}
         elif op == 'submit' and b.get('kind') == 'jour':
             a, t, par = DAYS[b['day'] % len(DAYS)]
-            m = check(a, t, b.get('chain')) if b.get('day') in (TODAY, TODAY - 1) else None
+            r = replay(b.get('log') or b.get('chain')) if b.get('day') in (TODAY, TODAY - 1) else None
+            m = r[2] if r and r[0] == a and r[1] == t else None
             if m is None:
                 code, out = 422, {'error': 'échelle refusée'}
             else:
@@ -131,21 +163,27 @@ class FakeServer:
                 out = {'ok': True, 'moves': self.daily[b['day']]['moves'], 'secs': self.daily[b['day']]['secs'], 'rank': 1 if m <= 3 else 2, 'count': 2}
         elif op == 'submit':
             n = b.get('n')
-            m = check(*LEVELS[n - 1][:2], b.get('chain')) if isinstance(n, int) and 1 <= n <= len(LEVELS) else None
-            if m is None:
-                code, out = 422, {'error': 'échelle refusée'}
+            r = replay(b.get('log') or b.get('chain'))
+            if not (isinstance(n, int) and 1 <= n <= len(LEVELS)) or not r or (r[0], r[1]) not in VERSIONS[n - 1]:
+                code, out = 422, {'error': 'partie refusée'}
+            elif n > max(self.levels or [0]) + 1:
+                code, out = 409, {'error': 'niveau pas encore débloqué'}
             else:
-                self.keep(n, m, stars(m, LEVELS[n - 1][2]), ' '.join(b['chain']))
+                m = r[2]
+                self.keep(n, m, stars(m, LEVELS[n - 1][2]), ' '.join(r[3]), b.get('secs'), b.get('log'))
                 s, k = self.totals()
                 out = {'ok': True, 'moves': m, 'levelStars': stars(m, LEVELS[n - 1][2]), 'stars': s, 'levels': k, 'rank': 2}
         elif op == 'batch' and len(b.get('levels') or []) > 300:
             code, out = 400, {'error': 'paramètres'}
         elif op == 'batch':
             self.batches.append(b.get('levels'))
-            for n, c in b.get('levels') or []:
-                m = check(*LEVELS[n - 1][:2], c.split(' '))
-                if m is not None:
-                    self.keep(n, m, stars(m, LEVELS[n - 1][2]), c)
+            top = max(self.levels or [0])
+            for x in sorted((x for x in b.get('levels') or [] if isinstance(x, list) and isinstance(x[0], int)), key=lambda x: x[0]):
+                r = replay(x[1]) if isinstance(x[1], str) else None
+                if not r or not 1 <= x[0] <= len(LEVELS) or (r[0], r[1]) not in VERSIONS[x[0] - 1] or x[0] > top + 1:
+                    continue
+                self.keep(x[0], r[2], stars(r[2], LEVELS[x[0] - 1][2]), ' '.join(r[3]), x[2] if len(x) > 2 else None, x[1])
+                top = max(top, x[0])
             s, k = self.totals()
             out = {'ok': True, 'stars': s, 'levels': k, 'rank': 2}
         elif op == 'delete':
@@ -153,12 +191,13 @@ class FakeServer:
             out = {'ok': True, 'account': True}
         else:
             code, out = 404, {'error': 'opération inconnue'}
+        out['now'] = int(time.time() * 1000) + self.skew
         route.fulfill(status=code, headers={**cors, 'Content-Type': 'application/json'}, body=json.dumps(out))
 
-    def keep(self, n, m, s, c):
+    def keep(self, n, m, s, c, secs=None, log=None):
         old = self.levels.get(n)
         if not old or m < old[0]:
-            self.levels[n] = (m, max(s, old[1] if old else 0), c)
+            self.levels[n] = (m, max(s, old[1] if old else 0), c, secs, log or c)
 
 
 def watch(p, tag):
@@ -229,6 +268,22 @@ def solve(p, extra=None):
         play_word(p, w)
 
 
+def waste(p, until=None):
+    """Joue des mots qui ne mènent pas au but (ou annule) jusqu'à la fin de la partie, ou jusqu'à « until » coups."""
+    for _ in range(90):
+        g = game(p)
+        if g['done'] or (until is not None and g['moves'] >= until):
+            return
+        nxt = p.evaluate("""() => { const g = LILOAPP.game(), d = LILOAPP.dict(), cur = g.chain[g.chain.length - 1], A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            for (let i = 0; i < cur.length; i++) for (const c of A) { const w = cur.slice(0, i) + c + cur.slice(i + 1);
+              if (w !== cur && d.has(w) && !g.chain.includes(w) && w !== g.b) return w; } return null; }""")
+        if nxt:
+            play_word(p, nxt)
+        else:
+            p.click('#btn-undo')
+            p.wait_for_timeout(60)
+
+
 def no_overflow(p, label):
     w = p.evaluate('[document.documentElement.scrollWidth, innerWidth]')
     ok(w[0] <= w[1], f'{label} : pas de débordement horizontal ({w[0]} ≤ {w[1]})')
@@ -267,7 +322,8 @@ try:
         p.click('#sheet .btn.go'); p.wait_for_timeout(200)
         ok(text(p, '#g-title') == 'Niveau 1' and text(p, '#g-challenge') == 'Passe de VOIR à SOIN', f"partie : {text(p, '#g-title')} · {text(p, '#g-challenge')}")
         ok(p.locator('#g-current .cell').count() == 4 and p.locator('#g-current .cell.match').count() == 2, 'VOIR dans 4 bonbons, étoile sur O et I')
-        ok(text(p, '#g-target') == 'SOIN' and text(p, '#g-moves') == '0 coup' and text(p, '#g-goal') == 'objectif 2', 'mot à atteindre en vert, « 0 coup », « objectif 2 »')
+        ok(text(p, '#g-target') == 'SOIN' and text(p, '#g-moves') == '0/6 coups' and text(p, '#g-goal') == 'objectif 2' and re.fullmatch(r'0:0\d', text(p, '#g-time')),
+           f"mot à atteindre en vert, « 0/6 coups » (6 coups permis), chrono {text(p, '#g-time')}, « objectif 2 »")
         ok(p.is_disabled('#key-ok') and text(p, '#hint-count') == '3', 'Valider grisé au départ, 3 indices')
         ok([text(p, f'#g-kbd .kbd-row:nth-child({i}) ') for i in (1, 2)] == ['AZERTYUIOP', 'QSDFGHJKLM'] and text(p, '#g-kbd .kbd-row:nth-child(3)') == 'WXCVBNValider', 'clavier AZERTY avec effacement et Valider')
         p.screenshot(path=str(SHOTS / '03-partie.png'))
@@ -293,46 +349,54 @@ try:
         d = ''.join(game(p)['draft'])
         ok(d in WORDS and d != 'VOIR' and text(p, '#hint-count') == '2', f'deuxième touche : la lettre est écrite ({d}), sans indice en plus')
         p.click('#key-ok'); p.wait_for_timeout(200)
-        ok(len(game(p)['chain']) == 2 and p.locator('#g-ladder .row').count() == 1 and text(p, '#g-moves') == '1 coup', f'coup joué : {d}, VOIR passe au-dessus, « 1 coup »')
+        ok(len(game(p)['chain']) == 2 and p.locator('#g-ladder .row').count() == 1 and text(p, '#g-moves') == '1/6 coups', f'coup joué : {d}, VOIR passe au-dessus, « 1/6 coups »')
         p.screenshot(path=str(SHOTS / '05-un-coup.png'))
         p.click('#btn-undo'); p.wait_for_timeout(100)
-        ok(len(game(p)['chain']) == 1 and text(p, '#g-moves') == '0 coup', 'annuler : retour à VOIR')
+        ok(len(game(p)['chain']) == 1 and text(p, '#g-moves') == '1/6 coups' and game(p)['log'][-1] == '<', 'annuler : retour à VOIR, mais le coup reste compté (1/6)')
         solve(p)
         p.wait_for_timeout(300)
         ok(p.locator('#g-target.won').count() == 1 and p.is_hidden('#g-current'), 'mot atteint : entouré en vert')
         p.screenshot(path=str(SHOTS / '06-gagne.png'))
         p.wait_for_selector('#modal.on', timeout=4000); p.wait_for_timeout(300)
-        ok(text(p, '#sheet h3') == 'Parfait !' and p.locator('#sheet .big-stars .star-on').count() == 3, f"fin : {text(p, '#sheet h3')}, 3 étoiles")
+        ok(text(p, '#sheet h3') == 'Bravo !' and p.locator('#sheet .big-stars .star-on').count() == 2, f"fin : {text(p, '#sheet h3')}, 2 étoiles (3 coups avec le mot annulé)")
+        ok(re.search(r'objectif 2, en \d+ s', text(p, '#sheet .line')), f"temps de résolution : {text(p, '#sheet .line')}")
         ok('Connecte-toi' in text(p, '#end-rank'), 'joueur sans compte : invitation à se connecter')
         p.screenshot(path=str(SHOTS / '07-fin.png'))
         st = p.evaluate('LILOAPP.state()')
-        ok(st['lv']['1']['m'] == 2 and st['lv']['1']['s'] == 3 and st['hints'] == 3, f"progression gardée sur le téléphone : {st['lv']['1']}, {st['hints']} indices (+1 pour 3 étoiles)")
+        ok(st['lv']['1']['m'] == 3 and st['lv']['1']['s'] == 2 and st['lv']['1']['g'].split()[2] == '<' and st['lv']['1']['t'] >= 1 and st['hints'] == 2,
+           f"progression gardée sur le téléphone : {st['lv']['1']}, {st['hints']} indices")
+        ok(st['combo'] == 0 and st['lives']['n'] == 5, 'combo à zéro (pas 3 étoiles), 5 vies')
         ok('submit' not in anon.calls, 'rien n’est envoyé sans compte')
         ok(p.locator('.confetti').count() == 0, 'réglage « moins d’animations » : pas de confettis')
 
         # niveau suivant, un détour, quitter puis reprendre
         p.click('#sheet .btn.go'); p.wait_for_timeout(300)
         g2 = game(p)
-        ok(text(p, '#g-title') == 'Niveau 2' and g2['a'] == LEVELS[1][0], f"niveau 2 : {g2['a']} → {g2['b']}")
+        mine = p.evaluate('LW.pick(LILOAPP.data().levels[1], LILOAPP.state().seed, 0)')
+        ok(text(p, '#g-title') == 'Niveau 2' and (g2['a'], g2['b']) == (mine['a'], mine['b']) and (g2['a'], g2['b']) in VERSIONS[1] and g2['max'] == 6,
+           f"niveau 2 : la version de ce joueur, {g2['a']} → {g2['b']}, 6 coups permis")
         first = p.evaluate('(() => { const g = LILOAPP.game(); return LILOAPP.solution(g.a, g.b)[1]; })()')
         play_word(p, first)
         p.click('#btn-leave'); p.wait_for_timeout(300)
         ok(p.evaluate('LILOAPP.screen()') == 'niveaux', 'retour : écran des niveaux')
-        ok(p.locator('.lv[data-level="1"].done .star-on').count() == 3 and p.locator('.lv[data-level="2"].next').count() == 1 and p.is_disabled('.lv[data-level="3"]'),
-           'niveaux : 1 fait (3 étoiles), 2 à jouer, 3 verrouillé')
+        ok(p.locator('.lv[data-level="1"].done .star-on').count() == 2 and p.locator('.lv[data-level="2"].next').count() == 1 and p.is_disabled('.lv[data-level="3"]'),
+           'niveaux : 1 fait (2 étoiles), 2 à jouer, 3 verrouillé')
         p.screenshot(path=str(SHOTS / '08-niveaux.png'))
         p.click('#s-levels [data-back]'); p.wait_for_timeout(200)
         ok(text(p, '#play-sub') == 'Reprendre le niveau 2', 'accueil : « Reprendre le niveau 2 »')
         p.click('#btn-play'); p.wait_for_timeout(300)
-        ok(game(p)['chain'] == [g2['a'], first], 'partie reprise où elle en était')
+        ok(game(p)['chain'] == [g2['a'], first] and game(p)['moves'] == 1, 'partie reprise où elle en était')
 
         # abandon : solution montrée, niveau non validé
         p.click('#btn-more'); p.wait_for_selector('#modal.on')
         p.click('#sheet button:has-text("Voir une solution")'); p.wait_for_timeout(150)
         p.click('#sheet button:has-text("Abandonner")'); p.wait_for_timeout(300)
         ok('Une solution' in text(p, '#sheet') and p.locator('#sheet .path').count() == 1 and '2' not in p.evaluate('LILOAPP.state().lv'), 'abandon : une solution, niveau 2 non validé')
+        ok(p.evaluate('LILOAPP.lives()') == 4 and p.evaluate("LILOAPP.state().reveal['2']") == 1 and 'reste 4 vies' in text(p, '#sheet'), 'voir la solution coûte une vie')
         p.screenshot(path=str(SHOTS / '09-solution.png'))
         p.click('#sheet button:has-text("Rejouer")'); p.wait_for_timeout(300)
+        g2b = game(p)
+        ok((g2b['a'], g2b['b']) != (g2['a'], g2['b']) and (g2b['a'], g2b['b']) in VERSIONS[1], f"rejoué : une autre version du niveau 2 ({g2b['a']} → {g2b['b']}), la solution vue ne sert plus")
         solve(p, extra=None)
         p.wait_for_selector('#modal.on', timeout=4000)
         ok('2' in p.evaluate('LILOAPP.state().lv'), 'niveau 2 réussi après avoir rejoué')
@@ -346,9 +410,14 @@ try:
         solve(p)
         p.wait_for_selector('#modal.on', timeout=4000); p.wait_for_timeout(200)
         ok(p.locator('#sheet button:has-text("Partager")').count() == 1 and ' en ' in text(p, '#sheet .line'), f"fin du défi : {text(p, '#sheet .line')}")
+        ok('Cadeau du jour' in text(p, '#sheet .gift') and p.evaluate('LILOAPP.state().streak.n') == 1, f"premier défi réussi : {text(p, '#sheet .gift')}")
+        p.click('#sheet button:has-text("Partager")'); p.wait_for_timeout(300)
+        shared = p.evaluate('LILOAPP.lastShare()')
+        words_in = [w for w in game(p)['chain'] if w in shared]
+        ok(shared.startswith('Liloword · défi du') and re.search('[🟩🟨]', shared) and not words_in, f"partage sans aucun mot : {shared!r}")
         p.screenshot(path=str(SHOTS / '10-defi-fini.png'))
         p.click('#sheet button:has-text("Accueil")'); p.wait_for_timeout(300)
-        ok(text(p, '#daily-r') == 'fait', 'accueil : défi du jour « fait »')
+        ok(text(p, '#daily-r') == 'fait' and 'série de 1 jour' in text(p, '#daily-sub'), f"accueil : défi du jour « fait », {text(p, '#daily-sub')}")
 
         # mot de 6 lettres sur un petit téléphone : tout tient dans l'ardoise
         n6 = next(i + 1 for i, lv in enumerate(LEVELS) if len(lv[0]) == 6)
@@ -376,13 +445,14 @@ try:
         solve(q10)
         q10.wait_for_selector('#modal.on', timeout=4000); q10.wait_for_timeout(300)
         st10 = q10.evaluate('LILOAPP.state()')
-        ok(q10.locator('#sheet .gift').count() == 1 and st10['chests'].get('10') == 1 and st10['hints'] == 5, f"niveau 10 réussi : coffre ouvert (+1 indice), {st10['hints']} indices")
+        ok(q10.locator('#sheet .gift').count() == 1 and 'Coffre du niveau 10' in text(q10, '#sheet .gift') and st10['chests'].get('10') == 1 and st10['hints'] == 4,
+           f"niveau 10 réussi : {text(q10, '#sheet .gift')}, {st10['hints']} indices")
         ok(q10.locator('.confetti i').count() > 20, 'confettis à la victoire')
         q10.screenshot(path=str(SHOTS / '14-coffre.png'))
         q10.click('#sheet button:has-text("Rejouer")'); q10.wait_for_timeout(300)
         solve(q10)
         q10.wait_for_selector('#modal.on', timeout=4000); q10.wait_for_timeout(300)
-        ok(q10.locator('#sheet .gift').count() == 0 and q10.evaluate('LILOAPP.state().hints') == 5, 'niveau 10 rejoué : le coffre ne se rouvre pas')
+        ok(q10.locator('#sheet .gift').count() == 0 and q10.evaluate('LILOAPP.state().hints') == 4, 'niveau 10 rejoué : le coffre ne se rouvre pas')
         q10.click('#sheet button:has-text("Niveaux")'); q10.wait_for_timeout(500)
         ok(q10.locator('.world[data-w="0"] .chest.open').count() == 1 and q10.locator('.lv[data-level="11"].next').count() == 1, 'carte : coffre 10 ouvert, « Toi » passe au niveau 11')
         for _ in range(30):
@@ -403,6 +473,88 @@ try:
             qm.wait_for_timeout(100)
         ok([len(x) for x in many.batches] == [100, 100, 30], f"230 niveaux faits hors ligne : envoyés en paquets {[len(x) for x in many.batches]}")
         ctxm.close()
+
+        # ---------- coups permis, vies, rallonge, recommencer, combo, chrono ----------
+        base = {'v': 2, 'rules': True, 'seed': 4242, 'combo': 2, 'plus': 1, 'lv': {str(k): {'m': 2, 's': 3, 'c': ''} for k in range(1, 3)}}
+        cv, v = new_page(br, FakeServer(), 'vies', init_state=base, w=360, h=740)
+        v.goto(URL); ready(v); v.wait_for_timeout(300)
+        ok(text(v, '#btn-inv .js-lives') == '5' and text(v, '#btn-inv .js-hints') == '3' and text(v, '#btn-inv .js-plus') == '1' and 'combo ×2' in text(v, '#play-sub'),
+           f"accueil : 5 vies, 3 indices, 1 rallonge, « {text(v, '#play-sub')} »")
+        no_overflow(v, 'accueil avec les vies sur 360 px')
+        v.click('#btn-play'); v.wait_for_timeout(300)
+        g3 = game(v)
+        ok(g3['n'] == 3 and g3['max'] == v.evaluate(f"LW.maxMoves({g3['par']})") and text(v, '#g-moves') == f"0/{g3['max']} coups", f"niveau 3 : {g3['max']} coups permis pour l’objectif {g3['par']}")
+        v.wait_for_timeout(1300)
+        e1 = v.evaluate('LILOAPP.elapsed()')
+        v.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'))")
+        v.wait_for_timeout(1500)
+        e2 = v.evaluate('LILOAPP.elapsed()')
+        v.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange'))")
+        v.wait_for_timeout(1200)
+        e3 = v.evaluate('LILOAPP.elapsed()')
+        ok(e1 >= 1100 and abs(e2 - e1) < 150 and e3 - e2 >= 1000 and re.fullmatch(r'0:0[2-9]', text(v, '#g-time')), f"chrono : {e1} ms, arrêté en arrière-plan ({e2} ms), reparti ({e3} ms), affiché {text(v, '#g-time')}")
+        solve(v)
+        v.wait_for_selector('#modal.on', timeout=4000); v.wait_for_timeout(300)
+        st = v.evaluate('LILOAPP.state()')
+        ok(st['combo'] == 3 and 'Combo ×3' in text(v, '#sheet .gift') and st['hints'] == 4, f"combo ×3 (3 nouveaux niveaux d’affilée en 3 étoiles) : {text(v, '#sheet .gift')}")
+        v.screenshot(path=str(SHOTS / '15-combo.png'))
+        # niveau 4 : tous les coups joués → vie perdue, rallonge proposée
+        v.click('#sheet .btn.go'); v.wait_for_timeout(300)
+        g4 = game(v)
+        waste(v, until=g4['max'] - 2)
+        ok('warn' in v.get_attribute('#g-moves', 'class') and 'Plus que 2 coups' in text(v, '#g-note'), f"plus que 2 coups : {text(v, '#g-moves')} en orange")
+        waste(v)
+        v.wait_for_selector('#modal.on #fail-plus', timeout=4000)
+        ok(v.evaluate('LILOAPP.lives()') == 4 and v.evaluate('LILOAPP.state().combo') == 0 and v.evaluate('LILOAPP.state().cur') is None and 'Plus de coups' in text(v, '#sheet'),
+           'coups épuisés : une vie perdue tout de suite, combo remis à zéro')
+        v.screenshot(path=str(SHOTS / '16-plus-de-coups.png'))
+        v.click('#fail-plus'); v.wait_for_timeout(300)
+        g4b = game(v)
+        ok(not g4b['done'] and g4b['max'] == g4['max'] + 3 and v.evaluate('LILOAPP.lives()') == 5 and v.evaluate('LILOAPP.state().plus') == 0 and v.evaluate('LILOAPP.state().combo') == 3,
+           f"rallonge : {g4b['moves']}/{g4b['max']} coups, la vie et le combo sont rendus")
+        waste(v)
+        v.wait_for_selector('#modal.on', timeout=4000)
+        ok(v.locator('#fail-plus').count() == 0 and 'Pas de rallonge' in text(v, '#sheet') and v.evaluate('LILOAPP.lives()') == 4, 'plus de rallonge : la vie est perdue')
+        v.click('#sheet button:has-text("Réessayer")'); v.wait_for_timeout(300)
+        g4c = game(v)
+        ok(g4c['moves'] == 0 and (g4c['a'], g4c['b']) == (g4['a'], g4['b']), 'réessayer : même version du niveau, coups remis à zéro')
+        # recommencer un niveau commencé : une vie
+        waste(v, until=1)
+        v.click('#btn-more'); v.wait_for_selector('#modal.on')
+        v.click('#sheet button:has-text("Recommencer (−1 vie)")'); v.wait_for_selector('#modal.on #restart-ok'); v.click('#restart-ok'); v.wait_for_timeout(300)
+        ok(v.evaluate('LILOAPP.lives()') == 3 and game(v)['moves'] == 0, 'recommencer un niveau commencé coûte une vie')
+        # laisser un niveau commencé pour un autre : une vie aussi
+        waste(v, until=1)
+        v.click('#btn-leave'); v.wait_for_timeout(300)
+        v.click('.lv[data-level="1"]'); v.wait_for_selector('#modal.on #switch-ok')
+        ok('Niveau 4 en cours' in text(v, '#sheet'), 'autre niveau demandé : la partie en cours est signalée')
+        v.click('#switch-ok'); v.wait_for_timeout(300)
+        ok(v.evaluate('LILOAPP.lives()') == 2 and game(v)['n'] == 1, 'laisser le niveau 4 pour le niveau 1 coûte une vie')
+        # plus de vies : on attend, ou le défi du jour
+        v.evaluate("(() => { const s = LILOAPP.state(); s.lives = { n: 0, at: Date.now() }; s.cur = null; })()")
+        v.click('#btn-leave'); v.wait_for_timeout(300)
+        v.click('.lv[data-level="2"]'); v.wait_for_selector('#modal.on')
+        ok('Plus de vies' in text(v, '#sheet') and re.search(r'Prochaine vie dans (19|20):\d\d', text(v, '#sheet')) and v.locator('#sheet button:has-text("défi du jour")').count() == 1,
+           f"plus de vies : {text(v, '#sheet .line')} et le défi du jour proposé")
+        v.screenshot(path=str(SHOTS / '17-plus-de-vies.png'))
+        v.click('#sheet .x')
+        v.evaluate("LILOAPP.state().lives = { n: 0, at: Date.now() - 41 * 60000 }")
+        ok(v.evaluate('LILOAPP.lives()') == 2, 'les vies reviennent toutes seules (2 vies en 41 minutes)')
+        v.evaluate("LILOAPP.state().lives = { n: 1, at: Date.now() + 3600000 }")
+        ok(v.evaluate('LILOAPP.lives()') == 1, 'heure du téléphone reculée : aucune vie en plus')
+        cv.close()
+
+        # heure du téléphone avancée : connecté, les vies suivent l'heure du serveur
+        early = FakeServer(skew=-2 * 3600 * 1000)
+        early.player = {'pseudo': 'Lilo'}
+        cl, w = new_page(br, early, 'horloge', signed=True, init_state={'v': 2, 'rules': True, 'lives': {'n': 1, 'at': int(time.time() * 1000) - 50 * 60000}})
+        w.goto(URL); ready(w)
+        for _ in range(40):
+            if w.evaluate('LILOAPP.skew()') < -7000000:
+                break
+            w.wait_for_timeout(100)
+        ok(w.evaluate('LILOAPP.lives()') == 1, f"téléphone en avance de 2 h : toujours 1 vie (heure du serveur, écart {w.evaluate('LILOAPP.skew()') // 60000} min)")
+        cl.close()
 
         # écrans secondaires
         for h in ('classement', 'compte', 'niveaux'):
@@ -487,7 +639,7 @@ try:
         q.screenshot(path=str(SHOTS / '13-pseudo.png'))
         q.click('#ps-ok'); q.wait_for_timeout(500)
         ok(server.player == {'pseudo': 'Lilo237'}, 'pseudo enregistré sur le serveur')
-        ok(server.batches and server.batches[0] == [[1, 'VOIR SOIR SOIN']] and server.levels[1][0] == 2, 'progression faite sans compte envoyée et vérifiée (meilleure échelle du niveau 1)')
+        ok(server.batches and server.batches[0] == [[1, 'VOIR SOIR SOIN', None]] and server.levels[1][0] == 2, 'progression faite sans compte envoyée et vérifiée (meilleure échelle du niveau 1)')
         ok(q.evaluate('LILOAPP.state().hints') == 5, 'indices repris du serveur')
         q.wait_for_timeout(1800)
         ok(server.save and server.save.get('hints') == 5, 'sauvegarde renvoyée au serveur')
@@ -506,7 +658,7 @@ try:
         q.click('#sheet .x')
         q.evaluate("location.hash = '#accueil'"); q.wait_for_timeout(200)
         q.click('#btn-daily'); q.wait_for_timeout(300)
-        ok(TODAY in server.started, 'défi du jour : départ noté par le serveur')
+        ok(TODAY in server.started and 2 in server.lstarted, 'départs notés par le serveur (niveau 2 et défi du jour)')
         solve(q)
         q.wait_for_selector('#modal.on', timeout=4000)
         for _ in range(40):
@@ -563,7 +715,7 @@ try:
                 except Exception:
                     pass
                 s7.wait_for_timeout(100)
-            ok(s7.evaluate('window.__marque === undefined') and s7.evaluate("LILOAPP.state().cur && LILOAPP.state().cur.chain.join(' ')") == 'VOIR SOIR',
+            ok(s7.evaluate('window.__marque === undefined') and s7.evaluate("LILOAPP.state().cur && LILOAPP.state().cur.log.join(' ')") == 'VOIR SOIR',
                'en quittant la partie : nouvelle version chargée toute seule, partie gardée')
             ok('Mettre à jour' not in text(s7, '#toast'), 'aucun bouton « Mettre à jour »')
         finally:

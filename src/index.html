@@ -47,6 +47,10 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-8A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/><path d="M9.5 13.5l2 2 3.5-3.5"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.3-9.4C1.5 7.5 3.7 4.3 7.1 4.3c2.1 0 3.7 1.1 4.9 2.9 1.2-1.8 2.8-2.9 4.9-2.9 3.4 0 5.6 3.2 4.4 6.6-1.7 4.8-9.3 9.4-9.3 9.4z"/></symbol>
+    <symbol id="i-plus3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.8v8.4M7.8 12h8.4"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21.5c-3.9 0-6.7-2.7-6.7-6.4 0-3.3 2.2-5.3 3.6-7.6.3 1.8 1.2 2.9 2.4 3.4-.1-3.2 1.2-5.9 3.4-7.4-.3 2.7.8 4.4 2.1 6.1 1.1 1.4 1.9 3.1 1.9 5.3 0 3.9-2.8 6.6-6.7 6.6z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
     <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="10" width="17" height="10.5" rx="1.6"/><path d="M2.5 10h19V6.8h-19zM12 6.8v13.7"/><path d="M12 6.8C10.8 3.6 6.6 2.9 6.6 5.2c0 1.6 2.6 1.6 5.4 1.6zM12 6.8c1.2-3.2 5.4-3.9 5.4-1.6 0 1.6-2.6 1.6-5.4 1.6z"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 20h14"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2"/><path d="M10.5 18.2h3"/></symbol>
@@ -59,6 +63,11 @@
   <section class="screen on" id="s-home" aria-label="Accueil">
     <div class="bar">
       <h2 class="sr">Liloword</h2>
+      <button class="pill-btn" id="btn-inv" type="button" aria-label="Vies et bonus">
+        <span class="pill lives"><svg class="ic fill" aria-hidden="true"><use href="#i-heart"/></svg><b class="js-lives">5</b><small class="js-ltimer" hidden></small></span>
+        <span class="pill"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><b class="js-hints">3</b></span>
+        <span class="pill"><svg class="ic" aria-hidden="true"><use href="#i-plus3"/></svg><b class="js-plus">1</b></span>
+      </button>
       <span class="grow"></span>
       <button class="icon-btn" id="btn-sound" type="button" aria-label="Couper le son"><svg class="ic"><use href="#i-sound"/></svg></button>
       <button class="icon-btn" id="btn-account" type="button" aria-label="Mon compte"><svg class="ic"><use href="#i-user"/></svg><span class="dot-on" id="acc-dot" hidden></span></button>
@@ -112,6 +121,7 @@
     <div class="bar">
       <button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic"><use href="#i-back"/></svg></button>
       <h2>Niveaux</h2>
+      <button class="pill-btn" id="btn-inv2" type="button" aria-label="Vies et bonus"><span class="pill lives"><svg class="ic fill" aria-hidden="true"><use href="#i-heart"/></svg><b class="js-lives">5</b><small class="js-ltimer" hidden></small></span></button>
       <span class="bar-stars" id="lv-total"></span>
     </div>
     <div class="frame">
@@ -140,7 +150,8 @@
           <div class="target-row" id="g-target" aria-label="Mot à atteindre"></div>
         </div>
         <div class="board-foot">
-          <span id="g-moves">0 coup</span>
+          <span id="g-moves">0/6 coups</span>
+          <span id="g-time" aria-label="Temps de résolution">0:00</span>
           <span id="g-goal">objectif 2</span>
         </div>
         <div class="note" id="g-note" role="status" aria-live="polite"></div>
