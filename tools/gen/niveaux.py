@@ -297,7 +297,7 @@ NB_NIVEAUX, PAR_MONDE, VERSIONS = 1000, 50, 6
 TRANCHES = [(2, 1, 10), (3, 11, 40), (4, 41, 100), (5, 101, 180), (6, 181, 280), (7, 281, 400), (8, 401, 540),
             (9, 541, 700), (10, 701, 870), (11, 871, 1000)]
 FACTEUR = {'verrou': 1.05, 'sans': 1.12, 'chrono': 1.25, 'passage': 1.05, 'or': 1.0}
-USAGE_MAX = 12         # un mot sert au plus 12 fois de départ ou d'arrivée dans les 6 000 versions
+USAGE_MAX = 14         # un mot sert au plus 14 fois de départ ou d'arrivée dans les 6 000 versions
 ECART = 0.04           # les 6 versions d'un niveau tiennent dans 4 % d'effort (10 % en dernier recours)
 
 
@@ -423,6 +423,8 @@ def choisir(C, courants, interdits, pas_en_bout, bons=None, graine=20261222):
         connues = ['', 'or'] + (['verrou'] if n > 100 else []) + (['passage'] if n > 200 else []) + (['sans'] if n > 300 else []) \
             + (['chrono', 'verrou+sans', 'chrono+verrou', 'chrono+sans'] if n > 400 else [])
         essais = [r] + [x for x in connues if x != r]
+        if n % PAR_MONDE == 0:   # boss : mot imposé si possible ; dans les premiers mondes, un mot imposé rend l'échelle trop facile
+            essais = [r, 'passage', 'passage+chrono', ''] if n > 400 else [r, 'passage', '']
         choix = None
         for rr in essais:
             cle = (base_regle(rr), par)
@@ -447,6 +449,11 @@ def choisir(C, courants, interdits, pas_en_bout, bons=None, graine=20261222):
                     continue
                 if 'passage' in rr and (c['w'] in interdits or c['w'] in pas_en_bout or usage[c['w']] >= USAGE_MAX):
                     continue
+                if 'passage' in rr:
+                    if 'verifie' not in c:
+                        c['verifie'] = passage_ok(graphes[c['L']], a, c['w'], b, par)
+                    if not c['verifie']:
+                        continue
                 v = dict(a=a, b=b, L=c['L'], eff=e * f)
                 if 'verrou' in rr:
                     v['k'] = c['k']
@@ -641,14 +648,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('mots_json')
     ap.add_argument('freq')
-    ap.add_argument('--etape', default='tout', choices=['candidats', 'choix', 'fichiers', 'tout'])
+    ap.add_argument('--etape', default='tout', choices=['candidats', 'passages', 'choix', 'fichiers', 'tout'])
     a = ap.parse_args()
     mots, base, rank, courants, bouts, interdits = charger(a.mots_json, a.freq)
     pas = liste('pas-en-bout.txt')
     if a.etape in ('candidats', 'tout'):
         C = candidats(mots, rank, courants, bouts)
+        C += candidats_passage(mots, rank, courants, bouts)
         pickle.dump(C, open(CACHE / 'candidats.pkl', 'wb'))
-    if a.etape in ('choix', 'tout'):
+    if a.etape == 'passages':   # ajoute seulement les passages courts au cache existant
+        C = [c for c in pickle.load(open(CACHE / 'candidats.pkl', 'rb')) if not c.get('exact')]
+        C += candidats_passage(mots, rank, courants, bouts)
+        pickle.dump(C, open(CACHE / 'candidats.pkl', 'wb'))
+    if a.etape in ('choix', 'tout', 'passages'):
         C = pickle.load(open(CACHE / 'candidats.pkl', 'rb'))
         niv, usage, paires = choisir(C, courants, interdits, pas, set().union(*bouts.values()))
         J, pris = jours(C, paires)
@@ -656,7 +668,7 @@ def main():
         duel = reserve_courte(C, (3, 4, 5, 6), (150, 200, 150, 100), pris, 8, quantile=0.6)
         pickle.dump((niv, usage, paires), open(CACHE / 'niveaux.pkl', 'wb'))
         pickle.dump((J, course, duel), open(CACHE / 'extras.pkl', 'wb'))
-    if a.etape in ('fichiers', 'choix', 'tout'):
+    if a.etape in ('fichiers', 'choix', 'tout', 'passages'):
         niv, usage, paires = pickle.load(open(CACHE / 'niveaux.pkl', 'rb'))
         J, course, duel = pickle.load(open(CACHE / 'extras.pkl', 'rb'))
         diffs = ecrire(niv, J, course, duel, courants, a.mots_json, mots)
@@ -664,6 +676,149 @@ def main():
         assert all(niv[i]['par'] >= niv[i - 1]['par'] for i in range(1, len(niv))), 'objectif en baisse'
         assert all(diffs[i] > diffs[i - 1] for i in range(1, len(diffs)))
         print('niveaux', len(niv), '| défis', len(J), '| course', len(course), '| duel', len(duel), '| difficulté', diffs[0], '→', diffs[-1])
+
+
+
+# ---------------------------------------------------------------- objectif exact d'une partie à mot imposé
+def par_passage(g, a, W, b, lock=-1):
+    """Plus court chemin a → W → b sans repasser par un mot (les deux moitiés ne partagent que W, et b n'est pas
+    traversé avant W) : deux chemins disjoints depuis W, l'un vers a, l'autre vers b, de longueur totale minimale
+    (flot de coût minimal, sommets dédoublés). None s'il n'y en a pas."""
+    words = list(g.words | {a, b, W})
+    idx = {w: i for i, w in enumerate(words)}
+    n = 2 * len(words) + 1
+    T = n - 1
+    adj = [[] for _ in range(n)]
+
+    def arc(u, v, cap, cost):
+        adj[u].append([v, cap, cost, len(adj[v])])
+        adj[v].append([u, 0, -cost, len(adj[u]) - 1])
+    for w, i in idx.items():
+        arc(2 * i, 2 * i + 1, 2 if w == W else 1, 0)
+    for w, i in idx.items():
+        for v in g.voisins(w, lock):
+            if v in idx:
+                arc(2 * i + 1, 2 * idx[v], 1, 1)
+    arc(2 * idx[a] + 1, T, 1, 0)
+    arc(2 * idx[b] + 1, T, 1, 0)
+    S = 2 * idx[W]
+    total, flow = 0, 0
+    while flow < 2:
+        dist = [None] * n
+        prev = [None] * n
+        dist[S] = 0
+        inq = [False] * n
+        q = collections.deque([S])
+        while q:
+            u = q.popleft()
+            inq[u] = False
+            for k, (v, cap, cost, _) in enumerate(adj[u]):
+                if cap > 0 and (dist[v] is None or dist[u] + cost < dist[v]):
+                    dist[v] = dist[u] + cost
+                    prev[v] = (u, k)
+                    if not inq[v]:
+                        inq[v] = True
+                        q.append(v)
+        if dist[T] is None:
+            return None
+        v = T
+        while v != S:
+            u, k = prev[v]
+            e = adj[u][k]
+            e[1] -= 1
+            adj[v][e[3]][1] += 1
+            v = u
+        total += dist[T]
+        flow += 1
+    return total
+
+
+def passage_ok(g, a, W, b, par):
+    """Vrai si l'objectif « par » (premier tronçon + second tronçon) est vraiment atteignable sans repasser par un mot."""
+    d1 = g.distances(a, sans=b).get(W)
+    d2 = g.distances(W).get(b)
+    if d1 is None or d2 is None or d1 + d2 != par:
+        return False
+    # essai rapide : un plus court chemin pour une moitié, puis l'autre moitié sans ses mots (dans les deux sens)
+    for premier in ('a', 'b'):
+        if premier == 'a':
+            p = chemin(g, a, W, interdits={b})
+            if p and len(p) - 1 == d1:
+                q = chemin(g, W, b, interdits=set(p[:-1]))
+                if q and len(q) - 1 == d2:
+                    return True
+        else:
+            q = chemin(g, W, b, interdits={a})   # la seconde moitié ne repasse pas par le départ
+            if q and len(q) - 1 == d2:
+                p = chemin(g, a, W, interdits=set(q[1:]))
+                if p and len(p) - 1 == d1:
+                    return True
+    return par_passage(g, a, W, b) == par
+
+
+def chemin(g, a, b, interdits=frozenset(), lock=-1):
+    prev = {a: None}
+    q = collections.deque([a])
+    while q:
+        w = q.popleft()
+        if w == b:
+            out = []
+            while w is not None:
+                out.append(w)
+                w = prev[w]
+            return out[::-1]
+        for v in g.voisins(w, lock):
+            if v not in prev and v not in interdits:
+                prev[v] = w
+                q.append(v)
+    return None
+
+
+def candidats_passage(mots, rank, courants, bouts, graine=20261223, cibles=700, par_max=7):
+    """Parties à mot imposé d'objectif 4 à 7 (pour les boss des premiers mondes) ; objectif exact vérifié."""
+    rng = random.Random(graine)
+    fam = {w: familiarite(w, rank) for w in mots}
+    out = []
+    for L in (LMIN, 5, LMAX):
+        ml = sorted(w for w in mots if len(w) == L)
+        gc = Graphe(w for w in courants if len(w) == L)
+        B = bouts[L]
+        Bset = set(B)
+        cib = B[:]
+        rng.shuffle(cib)
+        req1, meta1, req2 = [], [], {}
+        for b in cib[:cibles]:
+            db = gc.distances(b)
+            Ws = [w for w, d in db.items() if w in Bset and w != b and 1 <= d <= 3]
+            rng.shuffle(Ws)
+            for W in Ws[:3]:
+                dW = gc.distances(W, sans=b)
+                starts = [a for a, d1 in dW.items() if a in Bset and a not in (W, b) and 2 <= db.get(a, 99)
+                          and 4 <= d1 + db[W] <= par_max and d1 + db[W] > db[a]]
+                rng.shuffle(starts)
+                k = 0
+                for a in starts:
+                    if k >= 6:
+                        break
+                    par = dW[a] + db[W]
+                    if not passage_ok(gc, a, W, b, par):
+                        continue
+                    M = min(64, par + 12)
+                    req1.append((W, a, -1, b, False, dW[a], M, True))
+                    meta1.append(dict(L=L, a=a, b=b, par=par, regle='passage', w=W, libre=db[a], M=M, exact=True))
+                    req2[(b, W)] = max(req2.get((b, W), 0), M)
+                    k += 1
+        k2 = sorted(req2)
+        r2 = lancer_effort(L, ml, fam, [(b, W, -1, None, False, 1, req2[(b, W)], True) for b, W in k2])
+        cdf2 = {k: r[0] for k, r in zip(k2, r2)}
+        r1 = lancer_effort(L, ml, fam, req1)
+        for m, (S1, _) in zip(meta1, r1):
+            S2 = cdf2[(m['b'], m['w'])]
+            M = m.pop('M')
+            m['eff'] = efforts_via(S1, S2[:M + 1] + [S2[-1]] * max(0, M + 1 - len(S2)), m['par'], M)
+            out.append(m)
+        print(L, 'passages courts', sum(1 for x in out if x['L'] == L), flush=True)
+    return out
 
 
 if __name__ == '__main__':

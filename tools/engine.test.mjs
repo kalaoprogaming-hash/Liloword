@@ -1,115 +1,123 @@
-// Tests du moteur et des fichiers de parties.  node tools/engine.test.mjs
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-require('../src/engine.js');
-const LW = globalThis.LW;
+// Tests du moteur et des fichiers de jeu : node tools/engine.test.mjs
+import { readFileSync, readdirSync } from 'node:fs';
+import * as LW from '../supabase/functions/_shared/engine.js';
 
-let fails = 0, passes = 0;
-const ok = (cond, msg) => { if (cond) passes++; else { fails++; console.log('ÉCHEC', msg); } };
+const ROOT = new URL('..', import.meta.url).pathname;
+const read = p => readFileSync(ROOT + p, 'utf-8');
+let fails = 0, count = 0;
+function ok(cond, msg) { count++; if (!cond) { fails++; console.log('ÉCHEC', msg); } }
 
-const dict = LW.parseWords(readFileSync(new URL('../src/mots.txt', import.meta.url), 'utf8'));
-const common = LW.parseWords(readFileSync(new URL('../src/courants.txt', import.meta.url), 'utf8'));
-const data = LW.parseLevels(readFileSync(new URL('../src/niveaux.txt', import.meta.url), 'utf8'));
+const DICT = LW.parseWords(read('src/data/mots.txt'));
+const COMMON = LW.parseWords(read('src/data/courants.txt'));
+const files = readdirSync(ROOT + 'src/data').filter(f => /^niveaux-\d\d\.txt$/.test(f)).sort();
+const LEVELS = LW.parseLevels(files.map(f => read('src/data/' + f)));
+const COURSE = LW.parsePairs(read('src/data/course.txt')), DUEL = LW.parsePairs(read('src/data/duel.txt'));
 
-ok(dict.size > 20000, 'dictionnaire chargé ' + dict.size);
-ok([...common].every(w => dict.has(w)), 'mots courants tous dans le dictionnaire');
-ok(data.levels.length === 1000 && data.levels.every((l, i) => l.n === i + 1), "1 000 niveaux numérotés");
-ok(data.days.length >= 365, 'au moins un an de défis du jour');
-ok(LW.norm('Même') === 'MEME' && LW.norm('cœur') === 'COEUR' && LW.norm('  é-t-é ') === 'ETE', 'normalisation');
+/* ---------- dictionnaire compact ---------- */
+const fc = LW.encodeFC(DICT), back = LW.parseFC(fc);
+ok(back.size === DICT.size && [...DICT].every(w => back.has(w)), `dictionnaire compact : ${back.size} mots relus sur ${DICT.size}`);
+ok(fc.length < 0.75 * read('src/data/mots.txt').length, `dictionnaire compact plus petit (${fc.length} octets)`);
 
-// règles d'un coup
-ok(LW.diff('VOIR', 'SOIR') === 0 && LW.diff('SOIR', 'SOIN') === 3, 'une lettre de différence');
-ok(LW.diff('VOIR', 'VOIR') === -1 && LW.diff('VOIR', 'SOIN') === -1 && LW.diff('VOIR', 'VOIRE') === -1, 'zéro, deux lettres ou longueur différente refusés');
+/* ---------- niveaux : 1 000, difficulté toujours croissante, objectif jamais en baisse ---------- */
+ok(LEVELS.length === 1000 && LEVELS.every((l, i) => l.n === i + 1), '1 000 niveaux numérotés de 1 à 1 000');
+ok(LEVELS.every((l, i) => !i || l.diff > LEVELS[i - 1].diff), 'la difficulté affichée monte à chaque niveau');
+ok(LEVELS.every((l, i) => !i || l.par >= LEVELS[i - 1].par), 'l’objectif ne baisse jamais');
+ok(LEVELS[0].v.length === 1 && LEVELS[0].v[0].a === 'VOIR' && LEVELS[0].v[0].b === 'SOIN', 'niveau 1 : VOIR → SOIN pour tous');
+ok(LEVELS.slice(1).every(l => l.v.length === 6), 'niveaux 2 à 1 000 : 6 versions');
+ok(LEVELS.slice(0, 4).every(l => !l.limit) && LEVELS.slice(4).every(l => l.limit && l.max > l.par), 'coups illimités aux niveaux 1 à 4, puis coups permis');
+ok(LEVELS.every((l, i) => !i || !LEVELS[i - 1].limit || !l.limit || l.max - l.par <= LEVELS[i - 1].max - LEVELS[i - 1].par), 'la marge de coups ne grandit jamais');
+ok(LEVELS.every(l => (l.n % 50 === 0) === l.rules.boss), 'un boss à la fin de chaque monde');
+ok(LEVELS.filter(l => l.rules.boss && l.n > 100).every(l => l.rules.via), 'les boss ont un mot imposé à partir du monde 3');
+ok(LEVELS.every(l => !l.rules.chrono || l.rules.chrono === 30 + 12 * l.par), 'chrono : 30 s + 12 s par coup d’objectif');
+const first = r => LEVELS.find(l => r(l.rules)).n;
+ok(first(r => r.gold) > 50 && first(r => r.lock) === 101 && first(r => r.noundo) === 301 && first(r => r.chrono) === 401, `règles introduites dans l'ordre (or ${first(r => r.gold)}, verrou ${first(r => r.lock)}, sans ${first(r => r.noundo)}, chrono ${first(r => r.chrono)})`);
+ok(LEVELS.filter(l => l.rules.via && !l.rules.boss).every(l => l.n > 200), 'mot imposé hors boss : après le niveau 200');
 
-// vérification d'une échelle
-const l1 = data.levels[0];
-ok(l1.a === 'VOIR' && l1.b === 'SOIN' && l1.par === 2, 'niveau 1 = VOIR → SOIN, objectif 2 (comme sur la photo)');
-let r = LW.check(dict, 'VOIR', 'SOIN', ['VOIR', 'SOIR', 'SOIN']);
-ok(r.ok && r.moves === 2, 'échelle valide');
-ok(!LW.check(dict, 'VOIR', 'SOIN', ['SOIR', 'SOIN']).ok, 'mauvais départ');
-ok(!LW.check(dict, 'VOIR', 'SOIN', ['VOIR', 'SOIR']).ok, 'arrivée manquante');
-ok(LW.check(dict, 'VOIR', 'SOIN', ['VOIR', 'VOIN', 'SOIN']).err === 'inconnu', 'mot inconnu');
-ok(LW.check(dict, 'VOIR', 'SOIN', ['VOIR', 'SOIN']).err === 'lettre', 'deux lettres d’un coup');
-ok(LW.check(dict, 'VOIR', 'SOIN', ['VOIR', 'SOIR', 'VOIR', 'SOIR', 'SOIN']).err === 'repete', 'mot répété');
-ok(!LW.check(dict, 'VOIR', 'SOIN', 'VOIR SOIR SOIN').ok, 'pas un tableau');
-ok(!LW.check(dict, 'VOIR', 'SOIN', ['VOIR', 'soir', 'SOIN']).ok, 'minuscules refusées');
-ok(!LW.check(dict, 'VOIR', 'SOIN', ['VOIR', 12, 'SOIN']).ok, 'pas un mot');
-ok(LW.check(dict, 'VOIR', 'SOIN', ['VOIR', 'SOIR', 'SOIT', 'SOIN']).moves === 3, 'détour accepté');
-ok(LW.stars(2, 2) === 3 && LW.stars(1, 2) === 3 && LW.stars(4, 2) === 2 && LW.stars(5, 2) === 1, 'étoiles');
-
-// prénoms et noms acceptés
-ok(dict.has('MARIE') && dict.has('PAUL'), 'prénoms dans le dictionnaire');
-
-// jours
-ok(LW.dayNumber(data, new Date('2026-12-01T00:00:00Z')) === 0 && LW.dayNumber(data, new Date('2026-12-20T23:59:59Z')) === 19, 'numéro du jour');
-ok(LW.dayKey(data, 19) === '2026-12-20' && LW.dayKey(data, 31) === '2027-01-01', 'date du jour');
-ok(LW.daily(data, 19).a === data.days[19].a && LW.daily(data, data.days.length + 2).a === data.days[2].a, 'défi du jour en boucle');
-
-// chaque partie : mots courants, objectif = plus court chemin par les mots courants, jouable avec le dictionnaire
-const graphs = {}, full = {};
-for (let L = LW.MIN; L <= LW.MAX; L++) { graphs[L] = new LW.Graph(common, L); full[L] = new LW.Graph(dict, L); }
-// toutes les versions de chaque niveau : même longueur, même objectif
-const all = [];
-data.levels.forEach(l => l.v.forEach((v, i) => all.push(['niveau ' + l.n + (i ? ' version ' + (i + 1) : ''), { a: v[0], b: v[1], par: l.par }])));
-data.days.forEach((d, i) => all.push(['jour ' + i, d]));
-ok(data.levels[0].v.length === 1 && data.levels.slice(1).every(l => l.v.length === 6), 'niveau 1 identique pour tous, 6 versions pour les autres');
-ok(data.levels.every(l => l.v[0][0] === l.a && l.v[0][1] === l.b && l.v.every(v => v[0].length === l.a.length)), 'versions de la même longueur, la première = le niveau d’origine');
-const pairs = new Set();
-let dup = 0;
-for (const [, p] of all) { const k = p.a + '>' + p.b, r = p.b + '>' + p.a; if (pairs.has(k) || pairs.has(r)) dup++; pairs.add(k); }
-ok(dup === 0, 'aucune paire en double (niveaux, versions, défis) : ' + dup);
-let bad = 0, beaten = 0;
-for (const [name, p] of all) {
-  const L = p.a.length;
-  if (p.b.length !== L || !common.has(p.a) || !common.has(p.b)) { bad++; console.log('mots', name, p); continue; }
-  const path = graphs[L].path(p.a, p.b);
-  if (!path || path.length - 1 !== p.par) { bad++; console.log('objectif', name, p, path && path.length - 1); continue; }
-  const r2 = LW.check(dict, p.a, p.b, path);
-  if (!r2.ok) { bad++; console.log('chemin refusé', name, r2); continue; }
-  const f = full[L].path(p.a, p.b);
-  if (f.length - 1 < p.par) beaten++;
+const graphs = {};
+const G = (L, full) => graphs[(full ? 'f' : 'c') + L] || (graphs[(full ? 'f' : 'c') + L] = new LW.Graph(full ? DICT : COMMON, L));
+function bfs(g, a, lock, sans) {
+  const d = new Map([[a, 0]]), q = [a];
+  for (let h = 0; h < q.length; h++) for (const v of g.neighbors(q[h], lock)) if (!d.has(v) && v !== sans) { d.set(v, d.get(q[h]) + 1); q.push(v); }
+  return d;
 }
-ok(bad === 0, 'toutes les parties ont le bon objectif (' + all.length + ')');
-console.log(`objectif battable avec des mots rares dans ${beaten} parties sur ${all.length}`);
+let bad = [], seen = new Set(), dup = 0;
+for (const l of LEVELS) {
+  for (const v of l.v) {
+    const key = v.a + '-' + v.b;
+    if (seen.has(key) || seen.has(v.b + '-' + v.a)) dup++;
+    seen.add(key);
+    const g = G(v.a.length), r = l.rules;
+    if (!DICT.has(v.a) || !DICT.has(v.b) || v.a.length !== v.b.length) { bad.push(l.n + ' mots'); continue; }
+    let par;
+    if (r.via) {
+      if (!COMMON.has(v.w) || v.w.length !== v.a.length) { bad.push(l.n + ' passage ' + v.w); continue; }
+      const d1 = bfs(g, v.a, -1, v.b).get(v.w), d2 = bfs(g, v.w, -1).get(v.b), d0 = bfs(g, v.a).get(v.b);
+      par = d1 + d2;
+      if (!(par > d0)) bad.push(l.n + ' mot imposé sur un plus court chemin');
+    } else if (r.lock) {
+      if (!(v.k >= 0 && v.a[v.k] === v.b[v.k])) { bad.push(l.n + ' verrou'); continue; }
+      par = bfs(g, v.a, v.k).get(v.b);
+    } else par = bfs(g, v.a).get(v.b);
+    if (par !== l.par) bad.push(`${l.n} ${key} objectif ${par} au lieu de ${l.par}`);
+    if (r.gold) {
+      const da = bfs(g, v.a), db = bfs(g, v.b);
+      if (!v.o || da.get(v.o) + db.get(v.o) !== par) bad.push(l.n + ' mot doré ' + v.o);
+    }
+  }
+}
+// mot imposé : l'objectif doit être atteignable sans repasser par un mot (le chemin le plus court trouvé par le moteur)
+for (const l of LEVELS.filter(l => l.rules.via)) {
+  for (let vi = 0; vi < l.v.length; vi++) {
+    const v = l.v[vi], g = { a: v.a, b: v.b, w: v.w, k: -1 };
+    const s = LW.solve([G(v.a.length)], v.a, g, new Set([v.a]));
+    if (!s || s.length - 1 !== l.par || !LW.replay(DICT, s, LW.replayOpts(l, vi)).ok) bad.push(`${l.n} ${v.a}-${v.b} via ${v.w} : ${s ? s.length - 1 : 'aucun'} au lieu de ${l.par}`);
+  }
+}
+ok(!bad.length, `objectif exact pour les 5 995 versions (règles comprises) ${bad.slice(0, 5).join(' ; ')}`);
+ok(!dup, `aucune partie en double (${dup})`);
+ok(LEVELS.every(l => l.v.every(v => G(v.a.length).path(v.a, v.b) !== null)), 'chaque version a une solution en mots courants');
 
-// journal d'une partie : chaque mot validé compte, même annulé
-let j = LW.replay(dict, 'VOIR SOIR SOIN');
-ok(j.ok && j.moves === 2 && j.start === 'VOIR' && j.end === 'SOIN' && j.chain.join(' ') === 'VOIR SOIR SOIN', 'journal simple');
-j = LW.replay(dict, 'VOIR SOIR < VOIE SOIE SOIN');
-ok(j.ok && j.moves === 4 && j.undos === 1 && j.chain.join(' ') === 'VOIR VOIE SOIE SOIN', 'mot annulé : le coup reste compté (4 coups)');
-ok(LW.replay(dict, 'VOIR SOIR < SOIR SOIN').ok, 'un mot annulé peut être rejoué');
-ok(LW.replay(dict, 'VOIR SOIR SOIN <').err === 'annuler', 'pas d’annulation après l’arrivée');
-ok(LW.replay(dict, 'VOIR <').err === 'annuler' && LW.replay(dict, 'VOIR < SOIR').err === 'annuler', 'rien à annuler');
-ok(LW.replay(dict, 'VOIR SOIN SOIR SOIN').err === 'lettre', 'deux lettres d’un coup');
-ok(LW.replay(dict, 'VOIR SOIR VOIR').err === 'repete', 'mot déjà dans l’échelle');
-ok(LW.replay(dict, 'VOIR SOIR SOIN SOIT SOIN').err === 'repete' && LW.replay(dict, 'VOIR SOIR SOIN < SOIT SOIN').err === 'apres', 'la partie s’arrête à l’arrivée');
-ok(LW.replay(dict, 'VOIR VOIN SOIN').err === 'inconnu' && LW.replay(dict, 'XQZW SOIR').err === 'depart' && LW.replay(dict, ['VOIR']).err === 'longueur', 'mots inconnus, départ, longueur');
-ok(LW.replay(dict, ['VOIR', 'SOIR', 'SOIN']).ok && LW.replay(dict, 'VOIR soir SOIN').err === 'mot', 'tableau accepté, minuscules refusées');
-let long = 'VOIR'; for (let i = 0; i < 58; i++) long += ' SOIR <'; long += ' SOIR SOIN';
-ok(LW.replay(dict, long).ok && LW.replay(dict, long).moves === 60, '60 coups permis (annulés compris)');
-long = 'VOIR'; for (let i = 0; i < 59; i++) long += ' SOIR <'; long += ' SOIR SOIN';
-ok(LW.replay(dict, long).err === 'longueur', 'au-delà de 60 coups : refusé');
-ok([2, 3, 4, 5, 6, 7, 8, 9].map(LW.maxMoves).join() === '6,8,9,11,12,14,15,17', 'coups permis : objectif + 3 + la moitié');
+/* ---------- rejeu et règles ---------- */
+let r = LW.replay(DICT, 'VOIR SOIR SOIN');
+ok(r.ok && r.moves === 2 && r.path === 2 && r.undos === 0, 'rejeu simple');
+r = LW.replay(DICT, 'VOIR VOIE < SOIR SOIN');
+ok(r.ok && r.moves === 3 && r.path === 2 && r.undos === 1, 'un mot annulé compte dans les coups, pas dans le chemin');
+ok(LW.stars(r.path, 2) === 3 && LW.stars(4, 2) === 2 && LW.stars(5, 2) === 1, 'étoiles sur le chemin final');
+ok(LW.gem(2, 3) && !LW.gem(3, 3), 'gemme : mieux que l’objectif');
+ok(LW.replay(DICT, 'VOIR VOIE < SOIR SOIN', { noundo: true }).err === 'annuler', 'sans annulation : « < » refusé');
+ok(LW.replay(DICT, 'VOIR SOIR SOIN', { lock: 0 }).err === 'verrou', 'case verrouillée : changer la 1re lettre est refusé');
+ok(LW.replay(DICT, 'VOIR SOIR SOIN', { lock: 1 }).ok, 'case verrouillée : les autres lettres changent');
+ok(LW.replay(DICT, 'VOIR SOIR SOIN', { via: 'VOIE', end: 'SOIN' }).err === 'passage', 'mot imposé : arrivée refusée avant le passage');
+ok(LW.replay(DICT, 'VOIR VOIE SOIE SOIN', { via: 'VOIE', end: 'SOIN' }).ok, 'mot imposé traversé');
+ok(LW.replay(DICT, 'VOIR SOIR SOIN SOIR').err === 'repete' && LW.replay(DICT, 'VOIR SOIR VOIR').err === 'repete' && LW.replay(DICT, 'VOIR XXXX SOIN').err === 'inconnu' && LW.replay(DICT, 'VOIR SOIRS').err === 'mot', 'mots refusés');
+ok(LW.replay(DICT, 'VOIR SOIR SOIN', { end: 'SOIF' }).err === 'arrivee', 'arrivée attendue');
 
-// version de chaque joueur
-const l5 = data.levels[4], counts = [0, 0, 0, 0, 0, 0];
-for (let s = 1; s <= 6000; s++) counts[LW.version(l5, s * 2654435761 >>> 1, 0)]++;
-ok(counts.every(c => c > 850 && c < 1150), 'versions bien réparties entre les joueurs : ' + counts.join(' '));
-ok(data.levels.slice(1).every(l => LW.version(l, 777, 1) !== LW.version(l, 777, 0) && LW.version(l, 777, 2) !== LW.version(l, 777, 1)), 'après une solution vue, toujours une autre version');
-let same = 0;
-for (let n = 2; n <= 1000; n++) if (LW.version(data.levels[n - 1], 12345, 0) === LW.version(data.levels[n - 1], 67890, 0)) same++;
-ok(same < 250, 'deux joueurs n’ont la même version que pour ' + same + ' niveaux sur 999');
-const pk = LW.pick(l5, 4242, 0);
-ok(pk.par === l5.par && LW.isVersion(l5, pk.a, pk.b) && !LW.isVersion(l5, pk.b, pk.a) && LW.pick(data.levels[0], 4242, 3).a === 'VOIR', 'pick et isVersion');
+/* ---------- versions ---------- */
+const L5 = LEVELS[4];
+const seen5 = new Set([0, 1, 2, 3, 4, 5].map(t => LW.version(L5, 12345, t)));
+ok(seen5.size === 6, 'chaque solution vue mène à une autre version (6 de suite, toutes différentes)');
+ok(LW.allowedVersions(L5, 12345, 0).size === 1 && LW.allowedVersions(L5, 12345, 2).size === 3, 'versions permises : la sienne, puis une de plus par solution vue');
+const p = LW.pick(LEVELS[150], 777, 0);
+ok(p.a && p.b && p.par === LEVELS[150].par && LW.versionIndex(LEVELS[150], p.a, p.b) === p.vi, 'pick et versionIndex');
+const via = LEVELS.find(l => l.rules.via), vp = LW.pick(via, 99, 0);
+const sol = LW.solve([G(vp.a.length), G(vp.a.length, true)], vp.a, vp, new Set([vp.a]));
+ok(sol && sol.includes(vp.w) && sol[sol.length - 1] === vp.b && sol.length - 1 === vp.par, `solution d'un niveau à mot imposé (${sol && sol.join(' ')})`);
+ok(LW.replay(DICT, sol, LW.replayOpts(via, vp.vi)).ok, 'la solution passe le rejeu');
+const lk = LEVELS.find(l => l.rules.lock), kp = LW.pick(lk, 5, 0);
+const ksol = LW.solve([G(kp.a.length)], kp.a, kp, new Set([kp.a]));
+ok(ksol && ksol.every(w => w[kp.k] === kp.a[kp.k]) && ksol.length - 1 === kp.par, 'solution d’un niveau à case verrouillée');
 
-// chemin qui évite des mots déjà écrits
-const g4 = graphs[4];
-const p1 = g4.path('VOIR', 'SOIN');
-ok(p1 && p1.length === 3, 'indice : chemin VOIR → SOIN');
-const p2 = g4.path('VOIR', 'SOIN', new Set(['SOIR']));
-ok(p2 && !p2.includes('SOIR') && p2.length >= 3, 'indice en évitant SOIR : ' + (p2 || []).join(' '));
-ok(g4.path('ZZZZ', 'SOIN') === null, 'mot isolé : pas de chemin');
+/* ---------- Course, Duel, médailles, pseudos ---------- */
+ok(COURSE.length > 900 && COURSE.every(c => c.par >= 2 && c.par <= 4 && DICT.has(c.a) && DICT.has(c.b)), `Course : ${COURSE.length} parties courtes`);
+ok(DUEL.length === 600 && DUEL.every(c => c.par >= 3 && c.par <= 6), 'Duel : 600 parties');
+const s1 = LW.courseSet(COURSE, 42, 40), s2 = LW.courseSet(COURSE, 42, 40), s3 = LW.courseSet(COURSE, 43, 40);
+ok(JSON.stringify(s1) === JSON.stringify(s2) && JSON.stringify(s1) !== JSON.stringify(s3), 'Course : même graine, même suite');
+ok(s1.slice(0, 8).every(i => COURSE[i].par === 2) && COURSE[s1[8]].par === 3, 'Course : de plus en plus dur');
+ok(LW.medal(20, 3) === 3 && LW.medal(35, 3) === 2 && LW.medal(60, 3) === 1 && LW.medal(100, 3) === 0, 'médailles de temps');
+ok(LW.foldPseudo('N1qu3r') === 'niquer' && LW.foldPseudo('Pûûtaaain') === 'putain' && LW.foldPseudo('Kalw0rd') === 'kalword', 'pseudos : chiffres et répétitions');
+ok(LW.dayNumber(new Date('2026-12-22T10:00:00Z')) === 21 && LW.dayKey(21) === '2026-12-22', 'jours depuis le 1er décembre 2026');
+ok(LW.weekNumber(new Date('2026-12-21T00:00:00Z')) === 3 && LW.weekNumber(new Date('2026-12-27T23:00:00Z')) === 3, 'semaines (lundi)');
+ok(LW.rareWords(['VOIR', 'VOIE', 'SOIE', 'SOIN'], COMMON) === [1, 2].filter(i => !COMMON.has(['VOIR', 'VOIE', 'SOIE', 'SOIN'][i])).length, 'mots rares');
 
-console.log(`${passes} réussis, ${fails} échecs`);
-process.exit(fails ? 1 : 0);
+console.log(`${count - fails}/${count} tests du moteur réussis`);
+if (fails) process.exit(1);
