@@ -1,0 +1,39 @@
+# Déploiement de la fonction Edge « liloword » après des tests réussis, si le secret SUPABASE_ACCESS_TOKEN existe
+# (jeton personnel Supabase, de préférence limité au projet). Les migrations NE sont PAS appliquées ici : l'historique
+# des migrations du projet « app » est partagé avec Kalword ; elles s'appliquent à la main (voir le README).
+name: Fonction
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - name: Jeton présent ?
+        id: t
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Pas de secret SUPABASE_ACCESS_TOKEN : la fonction se déploie à la main."; fi
+      - if: steps.t.outputs.ok
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - if: steps.t.outputs.ok
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - if: steps.t.outputs.ok
+        run: supabase functions deploy liloword --project-ref kwocfntnpsambrdakjpi --no-verify-jwt
+      - if: steps.t.outputs.ok
+        name: La fonction répond
+        run: |
+          sleep 10
+          curl -fsS --max-time 20 'https://kwocfntnpsambrdakjpi.supabase.co/functions/v1/liloword?op=health' | tee /dev/stderr | grep -q '"db":true'

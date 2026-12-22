@@ -118,7 +118,7 @@ create table liloword.messages (id bigint generated always as identity primary k
   kind text not null default 'contact' check (char_length(kind) <= 20), body text not null check (char_length(body) between 2 and 3000),
   at timestamptz not null default now(), handled boolean not null default false);
 
--- statistiques anonymes (identifiant de joueur pseudonyme, pas de cookie) et erreurs de l'appli
+-- statistiques d'usage (identifiant de joueur pseudonyme, pas de cookie) et erreurs de l'appli
 create table liloword.events (id bigint generated always as identity primary key, pid uuid, at timestamptz not null default now(),
   kind text not null check (char_length(kind) <= 24), n integer, v jsonb);
 create index events_at_idx on liloword.events (at);
@@ -140,10 +140,11 @@ create table liloword.push_subs (id bigint generated always as identity primary 
   failures smallint not null default 0, created_at timestamptz not null default now());
 create index push_pid_idx on liloword.push_subs (pid);
 
--- limite de requêtes partagée entre les instances de la fonction
+-- fichiers du jeu (mots, niveaux…), repérés par leur empreinte SHA-256
 create table if not exists liloword.dict (hash text primary key check (hash ~ '^[0-9a-f]{64}$'), body text not null,
   fetched_at timestamptz not null default now());
 
+-- limite de requêtes partagée entre les instances de la fonction ; réglages et secrets du serveur ; définitions en cache
 create table liloword.ratelimit (key text not null, win bigint not null, n integer not null default 0, primary key (key, win));
 create table liloword.config (key text primary key, value jsonb not null);
 create table liloword.defs (word text primary key, body jsonb not null, fetched_at timestamptz not null default now());

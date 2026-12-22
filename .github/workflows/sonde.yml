@@ -1,0 +1,25 @@
+# Sonde : toutes les 30 minutes, la fonction (et sa base) et le site doivent répondre. Un échec envoie un e-mail de GitHub.
+# Elle garde aussi le projet Supabase gratuit actif (il se met en pause après 7 jours sans activité).
+# GitHub suspend les tâches programmées d'un dépôt public sans activité pendant 60 jours : un envoi les relance.
+name: Sonde
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sonde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fonction et base
+        run: |
+          for i in 1 2 3; do
+            r=$(curl -fsS --max-time 20 'https://kwocfntnpsambrdakjpi.supabase.co/functions/v1/liloword?op=health' || true)
+            if echo "$r" | grep -q '"db":true'; then echo "$r"; exit 0; fi
+            sleep 30
+          done
+          echo "::error::Liloword ne répond pas : $r"; exit 1
+      - name: Site
+        run: curl -fsS --max-time 20 -o /dev/null -w '%{http_code}\n' https://kalaoprogaming-hash.github.io/Liloword/

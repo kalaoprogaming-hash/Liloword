@@ -50,7 +50,7 @@ if (process.argv.includes('--fonction')) { console.log('fonction : config.js et 
 // ---------- site ----------
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-const copyDirs = ['fonts', 'icons', 'screens'];
+const copyDirs = ['fonts', 'icons', 'screens', '.well-known'];   // .well-known : assetlinks.json de l'appli Android (voir twa/)
 for (const d of copyDirs) if (existsSync(join(SRC, d))) cpSync(join(SRC, d), join(OUT, d), { recursive: true });
 mkdirSync(join(OUT, 'data'), { recursive: true });
 for (const f of dataFiles) cpSync(join(dataDir, f), join(OUT, 'data', f));

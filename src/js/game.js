@@ -853,7 +853,8 @@ export function openDef(w) {
           box.append(el('p', { class: 'pos' }, p.pos));
           box.append(el('ol', null, p.defs.map(d => el('li', null, d))));
         }
-        box.append(el('p', { class: 'muted small' }, 'Source : ', el('a', { href: e.url, target: '_blank', rel: 'noopener' }, 'Wiktionnaire'), ', licence CC BY-SA 4.0.'));
+        box.append(el('p', { class: 'muted small' }, 'Source : ', el('a', { href: e.url, target: '_blank', rel: 'noopener' }, 'Wiktionnaire'), ', licence ',
+          el('a', { href: 'https://creativecommons.org/licenses/by-sa/4.0/deed.fr', target: '_blank', rel: 'noopener license' }, 'CC BY-SA 4.0'), ' (texte simplifié).'));
       }
     };
     if (defs.has(w)) show(defs.get(w));

@@ -1,0 +1,42 @@
+# Sauvegarde quotidienne du schéma liloword (plan gratuit de Supabase : pas de sauvegarde automatique).
+# Il faut deux secrets du dépôt : SUPABASE_DB_URL (adresse « Session pooler » de Supabase, en IPv4, avec le mot de passe)
+# et BACKUP_PASSPHRASE (phrase longue). La copie est chiffrée (AES-256) avant d'être gardée 30 jours dans l'onglet Actions.
+# Restaurer : gpg -d liloword-AAAA-MM-JJ.dump.gpg > liloword.dump ; pg_restore -d "$SUPABASE_DB_URL" --clean --if-exists liloword.dump
+name: Sauvegarde
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sauvegarde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB: ${{ secrets.SUPABASE_DB_URL }}
+      PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Secrets présents ?
+        id: s
+        run: |
+          if [ -n "$DB" ] && [ -n "$PASS" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Sauvegarde pas encore réglée (secrets SUPABASE_DB_URL et BACKUP_PASSPHRASE)."; fi
+      - if: steps.s.outputs.ok
+        name: Copie chiffrée
+        run: |
+          sudo apt-get install -y -q curl ca-certificates >/dev/null
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q postgresql-client-17 >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump "$DB" --schema=liloword --no-owner --no-privileges -Fc -f liloword.dump
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "liloword-$(date -u +%F).dump.gpg" liloword.dump
+          rm -f liloword.dump
+          ls -l *.dump.gpg
+      - if: steps.s.outputs.ok
+        uses: actions/upload-artifact@v4
+        with:
+          name: sauvegarde-liloword
+          path: '*.dump.gpg'
+          retention-days: 30

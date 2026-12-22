@@ -1,0 +1,64 @@
+# Tests à chaque envoi : moteur et 1 000 niveaux, types, construction (docs/ doit être à jour), vraie fonction serveur
+# contre un Postgres de test, puis le jeu dans Chrome contre cette fonction.
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['55433:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGURL: postgres://postgres@127.0.0.1:55433/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Moteur et niveaux
+        run: node tools/engine.test.mjs
+      - name: Types
+        run: npx tsc -p tsconfig.json
+      - name: Construction (le site publié doit être celui du dépôt)
+        run: |
+          node tools/build.mjs
+          git status --porcelain -- docs supabase/functions/liloword/config.js
+          git diff --quiet -- docs supabase/functions/liloword/config.js || { echo "::error::docs/ n'est pas à jour : lancer node tools/build.mjs et l'envoyer"; exit 1; }
+          test -z "$(git status --porcelain -- docs)" || { echo "::error::fichiers nouveaux ou supprimés dans docs/"; exit 1; }
+      - name: Base de test
+        run: |
+          sudo apt-get install -y -q postgresql-client >/dev/null
+          psql "$PGURL" -q -v ON_ERROR_STOP=1 -f tools/serveur/bootstrap.sql
+          for f in supabase/migrations/*.sql; do psql "$PGURL" -q -v ON_ERROR_STOP=1 -f "$f"; done
+      - name: Fonction serveur
+        run: node tools/serveur/build-fn.mjs && node tools/serveur/server-test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Chrome
+        run: pip install -q playwright==1.63.0 && python -m playwright install --with-deps chromium
+      - name: Le jeu dans Chrome
+        run: python tools/test.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures
+          path: shots/*.png
+          retention-days: 7

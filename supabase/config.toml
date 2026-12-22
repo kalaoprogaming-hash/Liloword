@@ -1,0 +1,5 @@
+# Réglages lus par la commande « supabase functions deploy » (workflow .github/workflows/fonction.yml).
+project_id = "app"
+
+[functions.liloword]
+verify_jwt = false

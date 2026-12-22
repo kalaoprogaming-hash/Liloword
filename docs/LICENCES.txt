@@ -33,7 +33,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
    https://www.data.gouv.fr/fr/datasets/liste-de-prenoms-et-patronymes/
    https://www.apache.org/licenses/LICENSE-2.0
 
-3. Connexion : @supabase/auth-js 2.120.1 (vendor/auth.js)
+3. Connexion : @supabase/auth-js 2.120.1 (assemblée dans js/part-*.js, chargée seulement pour se connecter)
 
 MIT License
 
@@ -58,11 +58,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-4. Fréquence des mots (choix des mots courants : niveaux.txt et courants.txt) : FrequencyWords, Hermit Dave,
-   d'après OpenSubtitles 2018. Contenu sous licence Creative Commons BY-SA 4.0 ; les fichiers niveaux.txt et
-   courants.txt qui en sont tirés sont diffusés sous la même licence.
+4. Fréquence des mots (choix des mots courants et des niveaux : data/niveaux-*.txt, courants.txt, course.txt, duel.txt) :
+   FrequencyWords, Hermit Dave, d'après OpenSubtitles 2018. Contenu sous licence Creative Commons BY-SA 4.0 ; les
+   fichiers qui en sont tirés sont diffusés sous la même licence.
    https://github.com/hermitdave/FrequencyWords
    https://creativecommons.org/licenses/by-sa/4.0/
 
 5. Polices : Fredoka (The Fredoka Project Authors) et Atkinson Hyperlegible (Braille Institute of America),
    SIL Open Font License 1.1 (voir fonts/OFL-Fredoka.txt et fonts/OFL-AtkinsonHyperlegible.txt).
+
+6. Définitions affichées dans le jeu : Wiktionnaire (fr.wiktionary.org), contributeurs du Wiktionnaire, licence
+   Creative Commons BY-SA 4.0. Elles sont demandées par le serveur du jeu, simplifiées (premiers sens), et gardées
+   90 jours en cache ; chaque définition renvoie à sa page d'origine.
+   https://fr.wiktionary.org/  https://creativecommons.org/licenses/by-sa/4.0/

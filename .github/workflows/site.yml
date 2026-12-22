@@ -1,0 +1,53 @@
+# Publication du site par GitHub Actions, seulement après des tests réussis.
+# Ne fait rien tant que GitHub Pages est réglé sur « Deploy from a branch » (le site est alors docs/, publié par la branche) :
+# pour l'activer, Settings → Pages → Source : « GitHub Actions ». Le site passe alors à la racine (…/Liloword/), et
+# l'ancienne adresse …/Liloword/docs/ renvoie vers la nouvelle.
+name: Site
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  source:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.m.outputs.mode }}
+    steps:
+      - id: m
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mode=$(gh api "repos/${{ github.repository }}/pages" --jq .build_type 2>/dev/null || echo aucune)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          [ "$mode" = workflow ] || echo "::notice::Pages publie depuis une branche ($mode) : rien à faire ici."
+  deploy:
+    needs: source
+    if: needs.source.outputs.mode == 'workflow'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && node tools/build.mjs --racine
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: d
+        uses: actions/deploy-pages@v4
