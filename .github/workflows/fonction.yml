@@ -23,7 +23,7 @@ jobs:
           if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"
           else echo "::notice::Pas de secret SUPABASE_ACCESS_TOKEN : la fonction se déploie à la main."; fi
       - if: steps.t.outputs.ok
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - if: steps.t.outputs.ok
