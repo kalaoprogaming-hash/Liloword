@@ -16,7 +16,7 @@
   "devDependencies": {
     "axe-core": "4.14.1",
     "esbuild": "0.28.2",
-    "postgres": "3.4.5",
-    "typescript": "5.7.3"
+    "postgres": "4.3.0",
+    "typescript": "7.1.2"
   }
 }
