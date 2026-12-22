@@ -403,6 +403,11 @@ export async function top(req: Request, who: Who | null, b: Body) {
 
 /* ---------- suppression : données Liloword, et le compte Supabase entier s'il ne sert pas à Kalword ---------- */
 export async function remove(req: Request, who: Who) {
+  // tout ce qui porte l'identifiant du joueur : statistiques, erreurs, messages envoyés, puis le compte (le reste suit par cascade)
+  await sql`delete from liloword.events where pid = ${who.pid}`;
+  await sql`delete from liloword.errors where pid = ${who.pid}`;
+  await sql`delete from liloword.messages where pid = ${who.pid}`;
+  await sql`delete from liloword.reports where reporter = ${who.pid}`;
   await sql`delete from liloword.accounts where pid = ${who.pid}`;
   let account = false;
   if (who.uid) {

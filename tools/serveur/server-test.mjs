@@ -77,8 +77,8 @@ const A = await guest();
 ok(A.pid && A.token && /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(A.recovery) && A.seed > 0 && /^[0-9A-Z]{6}$/.test(A.refCode), 'compte invité : jeton, code de sauvegarde, graine, code de parrainage');
 r = await call(A, { op: 'me' }); ok(r.status === 200 && r.guest && r.player === null && r.levels.length === 0 && r.seed === A.seed, 'me : nouvel invité');
 r = await call({ pid: A.pid, token: 'x'.repeat(43) }, { op: 'me' }); ok(r.status === 401, 'mauvais jeton : refusé');
-const acc = await db`select guest_hash, recovery_hash from liloword.accounts where pid = ${A.pid}`;
-ok(acc[0].guest_hash === sha(A.token) && acc[0].guest_hash !== A.token, 'seule l’empreinte du jeton est gardée');
+const acc = await db`select t.hash as guest_hash, a.recovery_hash from liloword.accounts a join liloword.tokens t on t.pid = a.pid where a.pid = ${A.pid}`;
+ok(acc.length === 1 && acc[0].guest_hash === sha(A.token) && acc[0].guest_hash !== A.token, 'seule l’empreinte du jeton est gardée');
 r = await call(A, { op: 'pseudo', pseudo: 'N1qu3r' }); ok(r.status === 400, 'pseudo interdit, même écrit avec des chiffres');
 r = await call(A, { op: 'pseudo', pseudo: 'Alpha' }); ok(r.ok, 'pseudo');
 const B = await guest();
@@ -210,7 +210,10 @@ r = await call({ jwt: jwt.slice(0, -4) + 'AAAA' }, { op: 'me' }); ok(r.status ==
 r = await call(null, { op: 'restore', code: A.recovery.toLowerCase().replace(/-/g, ' ') });
 ok(r.ok && r.pid === A.pid && r.token && r.token !== A.token, 'code de sauvegarde : progression retrouvée, nouveau jeton');
 const A2 = { pid: A.pid, token: r.token };
-r = await call(A, { op: 'me' }); ok(r.status === 401, 'l’ancien jeton ne marche plus');
+r = await call(A, { op: 'me' }); ok(r.status === 200 && r.pid === A.pid, 'le premier téléphone garde son accès (un jeton par appareil)');
+for (let i = 0; i < 9; i++) await call(null, { op: 'restore', code: A.recovery }, '9.9.9.' + i);
+r = await call(A, { op: 'me' }); ok(r.status === 401, 'au-delà de 10 appareils, le jeton le plus ancien ne marche plus');
+r = await call(A2, { op: 'me' }); ok(r.status === 200, 'les 10 jetons les plus récents marchent');
 r = await call(A2, { op: 'recovery' }); ok(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(r.recovery), 'nouveau code de sauvegarde');
 
 // ---------- notifications ----------
@@ -263,7 +266,15 @@ r = await call(B, { op: 'me' }); ok(r.plus === true, 'le joueur voit Liloword+')
 r = await call(A2, { op: 'admin', action: 'export' }); ok(r.ok && Array.isArray(r.data.levels) && !JSON.stringify(r.data).includes(sha(A2.token)), 'export de la base, sans les empreintes de jetons');
 
 // ---------- suppression ----------
+await call(B, { op: 'ev', items: [['open', 1]] });
+await call(B, { op: 'contact', body: 'Bonjour, une question.', email: 'b@example.org' });
+await db`insert into liloword.errors (pid, msg) values (${B.pid}, 'test')`;
+let before = await db`select (select count(*) from liloword.events where pid = ${B.pid}) + (select count(*) from liloword.messages where pid = ${B.pid})
+                      + (select count(*) from liloword.errors where pid = ${B.pid}) as n`;
 r = await call(B, { op: 'delete' }); ok(r.ok, 'suppression des données');
+let after = await db`select (select count(*) from liloword.events where pid = ${B.pid}) + (select count(*) from liloword.messages where pid = ${B.pid})
+                     + (select count(*) from liloword.errors where pid = ${B.pid}) + (select count(*) from liloword.messages where email = 'b@example.org') as n`;
+ok(Number(before[0].n) >= 2 && Number(after[0].n) === 0, `statistiques, erreurs et messages du joueur effacés aussi (${before[0].n} → ${after[0].n})`);
 gone = await db`select (select count(*) from liloword.accounts where pid = ${B.pid}) + (select count(*) from liloword.daily where pid = ${B.pid})::int as n`;
 ok(Number(gone[0].n) === 0, 'compte et parties effacés');
 r = await call(B, { op: 'me' }); ok(r.status === 401, 'jeton d’un compte supprimé : refusé');

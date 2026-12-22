@@ -120,6 +120,8 @@ export async function tick(req: Request) {
   // entretien : durées de conservation annoncées dans la page de confidentialité
   await sql`delete from liloword.events where at < now() - interval '13 months'`;
   await sql`delete from liloword.errors where at < now() - interval '90 days'`;
+  await sql`delete from liloword.messages where at < now() - interval '12 months'`;
+  await sql`delete from liloword.reports where at < now() - interval '12 months'`;
   await sql`delete from liloword.ratelimit where win < ${Math.floor(now / 1000) - 2 * 86400}`;
   await sql`delete from liloword.starts where started_at < now() - interval '30 days'`;
   await sql`delete from liloword.course where score is null and started_at < now() - interval '2 days'`;

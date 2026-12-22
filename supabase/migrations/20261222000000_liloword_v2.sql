@@ -5,13 +5,12 @@ create schema if not exists liloword;
 revoke all on schema liloword from public, anon, authenticated;
 
 -- l'ancien schéma n'avait aucun joueur : on repart proprement
-drop table if exists liloword.players, liloword.saves, liloword.levels, liloword.totals, liloword.daily,
+drop table if exists liloword.tokens, liloword.players, liloword.saves, liloword.levels, liloword.totals, liloword.daily,
   liloword.starts, liloword.flags, liloword.suspects cascade;
 
 create table liloword.accounts (
   pid uuid primary key default gen_random_uuid(),
   user_id uuid unique references auth.users (id) on delete cascade,      -- compte Supabase (e-mail, Google, Facebook)
-  guest_hash text unique check (guest_hash ~ '^[0-9a-f]{64}$'),          -- empreinte du jeton d'invité
   recovery_hash text unique check (recovery_hash ~ '^[0-9a-f]{64}$'),    -- empreinte du code de sauvegarde
   seed integer not null check (seed > 0),                                -- choisit la version de chaque niveau
   ref_code text not null unique check (ref_code ~ '^[A-Z0-9]{6}$'),      -- code de parrainage
@@ -23,6 +22,12 @@ create table liloword.accounts (
   seen_at timestamptz not null default now());
 create index accounts_seen_idx on liloword.accounts (seen_at);
 create index accounts_ref_idx on liloword.accounts (referred_by);
+
+-- jetons des appareils : un par téléphone (le même compte peut servir sur plusieurs), seule l'empreinte est gardée
+create table liloword.tokens (hash text primary key check (hash ~ '^[0-9a-f]{64}$'),
+  pid uuid not null references liloword.accounts (pid) on delete cascade,
+  created_at timestamptz not null default now(), used_at timestamptz not null default now());
+create index tokens_pid_idx on liloword.tokens (pid, created_at desc);
 
 create table liloword.players (pid uuid primary key references liloword.accounts (pid) on delete cascade,
   pseudo text not null check (char_length(pseudo) between 3 and 16), avatar smallint not null default 0 check (avatar between 0 and 31),
@@ -118,10 +123,12 @@ create table liloword.events (id bigint generated always as identity primary key
   kind text not null check (char_length(kind) <= 24), n integer, v jsonb);
 create index events_at_idx on liloword.events (at);
 create index events_kind_idx on liloword.events (kind, at);
+create index events_pid_idx on liloword.events (pid) where pid is not null;
 create table liloword.errors (id bigint generated always as identity primary key, pid uuid, at timestamptz not null default now(),
   msg text check (char_length(msg) <= 500), stack text check (char_length(stack) <= 2000), ver text check (char_length(ver) <= 40),
   ua text check (char_length(ua) <= 300), url text check (char_length(url) <= 300));
 create index errors_at_idx on liloword.errors (at desc);
+create index errors_pid_idx on liloword.errors (pid) where pid is not null;
 
 -- notifications (Web Push) : rappels choisis par le joueur
 create table liloword.push_subs (id bigint generated always as identity primary key,
@@ -145,6 +152,7 @@ alter table liloword.accounts enable row level security;
 alter table liloword.players enable row level security;
 alter table liloword.saves enable row level security;
 alter table liloword.levels enable row level security;
+alter table liloword.tokens enable row level security;
 alter table liloword.reveals enable row level security;
 alter table liloword.starts enable row level security;
 alter table liloword.flags enable row level security;

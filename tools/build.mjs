@@ -60,8 +60,15 @@ const short = b => sha(b).slice(0, 10);
 assets['data/mots.fc'] = short(fc);
 for (const f of dataFiles) assets['data/' + f] = FILES[f].slice(0, 10);
 
+// version : empreinte de toutes les sources publiées (code, styles, pages, données) et des outils qui les assemblent
+const hv = createHash('sha256');
+const walkSrc = d => { for (const f of readdirSync(d).sort()) { const p = join(d, f); if (statSync(p).isDirectory()) walkSrc(p); else hv.update(relative(ROOT, p)).update(readFileSync(p)); } };
+walkSrc(SRC);
+hv.update(readFileSync(join(ROOT, 'supabase/functions/_shared/engine.js'))).update(readFileSync(join(ROOT, 'package-lock.json'))).update(esbuild.version);
+const V = hv.digest('hex').slice(0, 10);
 // configuration publique de l'appli
 const appConfig = {
+  version: V,
   supabase: 'https://kwocfntnpsambrdakjpi.supabase.co', key: 'sb_publishable_TR4NXVv2c32gRfjRyfhGOQ_5FT6mc55',
   fn: 'https://kwocfntnpsambrdakjpi.supabase.co/functions/v1/liloword', site: SITE,
   levels: levelFiles.map(f => 'data/' + f + '?v=' + assets['data/' + f]),
@@ -82,15 +89,16 @@ const parts = outs.filter(p => /^js\/part-/.test(p));
 const css = read(join(SRC, 'app.css'));
 writeFileSync(join(OUT, 'app.css'), css);
 assets['app.css'] = short(css);
-// version globale : tout ce qui est publié
-const h = createHash('sha256');
-for (const p of [...Object.values(assets), appJs, adminJs, ...parts].sort()) h.update(String(p));
-for (const f of ['index.html', 'sw.js', 'manifest.webmanifest']) h.update(read(join(SRC, f)));
-const V = h.digest('hex').slice(0, 10);
+// publicité récompensée : la politique de sécurité des pages ne s'ouvre aux domaines de Google que si elle est configurée
+const ADS_CSP = { script: ' https://pagead2.googlesyndication.com https://*.adtrafficquality.google', frame: ' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google',
+  connect: ' https://pagead2.googlesyndication.com https://*.adtrafficquality.google', img: ' https://pagead2.googlesyndication.com https://*.googlesyndication.com' };
+const withAds = t => !appConfig.ads ? t : t.replace(/script-src 'self'/, "script-src 'self'" + ADS_CSP.script)
+  .replace(/connect-src 'self'/, "connect-src 'self'" + ADS_CSP.connect).replace(/img-src 'self' data:/, "img-src 'self' data:" + ADS_CSP.img)
+  .replace(/object-src 'none'/, "object-src 'none'; frame-src" + ADS_CSP.frame);
 // pages
 const pages = readdirSync(SRC).filter(f => f.endsWith('.html'));
 for (const f of pages) {
-  let t = read(join(SRC, f)).replaceAll('__V__', V).replaceAll('__APP__', appJs).replaceAll('__ADMIN__', adminJs).replaceAll('__CSS__', 'app.css?v=' + assets['app.css'])
+  let t = withAds(read(join(SRC, f))).replaceAll('__V__', V).replaceAll('__APP__', appJs).replaceAll('__ADMIN__', adminJs).replaceAll('__CSS__', 'app.css?v=' + assets['app.css'])
     .replaceAll('__SITE__', SITE);
   if (/__[A-Z]+__/.test(t)) throw new Error('marque restante dans ' + f + ' : ' + t.match(/__[A-Z]+__/)[0]);
   writeFileSync(join(OUT, f), t);

@@ -58,7 +58,7 @@ export async function userOf(req: Request): Promise<string | null> {
 const row = (r: any): Who => ({ pid: r.pid, uid: r.user_id, seed: r.seed, admin: r.admin, plus: !!r.plus_until && new Date(r.plus_until) > new Date(),
   refCode: r.ref_code, guest: !r.user_id });
 
-async function create(fields: { uid?: string; guestHash?: string; recoveryHash?: string; seed?: unknown; ref?: unknown }) {
+async function create(fields: { uid?: string; recoveryHash?: string; seed?: unknown; ref?: unknown }) {
   const seed = intIn(fields.seed, 1, 2147483647) ? fields.seed as number : newSeed();
   let by: string | null = null;
   if (typeof fields.ref === 'string') {
@@ -67,8 +67,8 @@ async function create(fields: { uid?: string; guestHash?: string; recoveryHash?:
   }
   for (let i = 0; i < 5; i++) {
     try {
-      const [r] = await sql`insert into liloword.accounts (user_id, guest_hash, recovery_hash, seed, ref_code, referred_by)
-                            values (${fields.uid ?? null}, ${fields.guestHash ?? null}, ${fields.recoveryHash ?? null}, ${seed}, ${code(6)}, ${by})
+      const [r] = await sql`insert into liloword.accounts (user_id, recovery_hash, seed, ref_code, referred_by)
+                            values (${fields.uid ?? null}, ${fields.recoveryHash ?? null}, ${seed}, ${code(6)}, ${by})
                             returning *`;
       return r;
     } catch (e) {
@@ -79,17 +79,25 @@ async function create(fields: { uid?: string; guestHash?: string; recoveryHash?:
 }
 
 /* invité : jeton secret (gardé sur le téléphone) et code de sauvegarde (à noter), seules leurs empreintes sont gardées */
-export async function newGuest(b: Record<string, unknown>) {
-  const t = token(), rc = code(12);
-  const r = await create({ guestHash: await sha256(t), recoveryHash: await sha256(rc), seed: b.seed, ref: b.ref });
-  return { pid: r.pid, token: t, recovery: rc.replace(/(.{4})(?=.)/g, '$1-'), seed: r.seed, refCode: r.ref_code };
+const TOKENS_MAX = 10;   // appareils par compte : au-delà, le plus ancien jeton ne marche plus
+async function addToken(pid: string) {
+  const t = token();
+  await sql`insert into liloword.tokens (hash, pid) values (${await sha256(t)}, ${pid})`;
+  await sql`delete from liloword.tokens where pid = ${pid} and hash not in
+            (select hash from liloword.tokens where pid = ${pid} order by created_at desc limit ${TOKENS_MAX})`;
+  return t;
 }
+export async function newGuest(b: Record<string, unknown>) {
+  const rc = code(12);
+  const r = await create({ recoveryHash: await sha256(rc), seed: b.seed, ref: b.ref });
+  return { pid: r.pid, token: await addToken(r.pid), recovery: rc.replace(/(.{4})(?=.)/g, '$1-'), seed: r.seed, refCode: r.ref_code };
+}
+/* code de sauvegarde : un nouveau jeton pour ce téléphone ; les autres téléphones du joueur gardent le leur */
 export async function restore(c: unknown) {
   const rc = normCode(c);
   if (rc.length !== 12) return null;
-  const t = token();
-  const [r] = await sql`update liloword.accounts set guest_hash = ${await sha256(t)} where recovery_hash = ${await sha256(rc)} returning pid, seed, user_id`;
-  return r ? { pid: r.pid, token: t, seed: r.seed, linked: !!r.user_id } : null;
+  const [r] = await sql`select pid, seed, user_id from liloword.accounts where recovery_hash = ${await sha256(rc)}`;
+  return r ? { pid: r.pid, token: await addToken(r.pid), seed: r.seed, linked: !!r.user_id } : null;
 }
 export async function newRecovery(pid: string) {
   const rc = code(12);
@@ -101,7 +109,9 @@ async function guestOf(req: Request) {
   const h = req.headers.get('x-lilo-id') || '';
   const m = /^([0-9a-f-]{36})\.([\w-]{43})$/.exec(h);
   if (!m || !isUuid(m[1])) return null;
-  const [r] = await sql`select * from liloword.accounts where pid = ${m[1]} and guest_hash = ${await sha256(m[2])}`;
+  // le jeton suffit (256 bits) ; l'identifiant qui l'accompagne peut être ancien après une fusion de comptes
+  const [r] = await sql`select a.*, t.used_at as token_used from liloword.tokens t join liloword.accounts a on a.pid = t.pid where t.hash = ${await sha256(m[2])}`;
+  if (r && Date.now() - new Date(r.token_used).getTime() > 864e5) await sql`update liloword.tokens set used_at = now() where hash = ${await sha256(m[2])}`;
   return r || null;
 }
 
@@ -129,6 +139,7 @@ async function merge(from: string, to: string) {
     await t`insert into liloword.duel_results (code, pid, started_at, path, words, secs, chain, done_at)
             select code, ${to}, started_at, path, words, secs, chain, done_at from liloword.duel_results where pid = ${from} on conflict do nothing`;
     await t`update liloword.push_subs set pid = ${to} where pid = ${from}`;
+    await t`update liloword.tokens set pid = ${to} where pid = ${from}`;   // ce téléphone garde l'accès au compte fusionné
     await t`update liloword.gifts set pid = ${to} where pid = ${from}`;
     await t`insert into liloword.league (week, pid, tier, grp, points) select week, ${to}, tier, grp, points from liloword.league where pid = ${from}
             on conflict (week, pid) do update set points = liloword.league.points + excluded.points`;
