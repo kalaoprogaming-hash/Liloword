@@ -1,0 +1,21 @@
+{
+  "name": "liloword",
+  "private": true,
+  "type": "module",
+  "description": "Liloword : jeu d'échelles de mots (appli web installable, fonction Supabase).",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test:moteur": "node tools/engine.test.mjs",
+    "test:serveur": "node tools/serveur/server-test.mjs",
+    "test:appli": "python3 tools/test.py",
+    "types": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@supabase/auth-js": "2.120.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2",
+    "postgres": "3.4.5",
+    "typescript": "5.7.3"
+  }
+}

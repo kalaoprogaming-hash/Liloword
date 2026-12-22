@@ -1,0 +1,7 @@
+# Liloword · morceaux de mots refusés dans les pseudos (en plus de data/mots-interdits.txt), comparés après normalisation :
+# accents retirés, chiffres lus comme des lettres (0→o, 1→i, 3→e, 4→a, 5→s, 7→t, 8→b, @→a, $→s), lettres répétées réduites.
+# Les mots de 3 lettres ou moins ne sont refusés que seuls (« con », « pd ») pour ne pas bloquer « Conrad » ou « Pdj ».
+connard connasse salope salop encule enculer batard bougnoul youpin hitler negro negre pedophile pedo nique niquer putain
+grossepute filsdepute fdp ntm tafiole tapette fuck bitch nazi pute pd con cul bite chatte couille merde suceur suce
+branleur branle zizi porno sexe viol violeur terroriste djihad kamikaze isis daech pedale gouine pede tarlouze
+enfoire bouffon abruti cretin debile mongol trisomique attarde negresse bamboula macaque sale race
