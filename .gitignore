@@ -3,3 +3,6 @@ node_modules/
 __pycache__/
 .DS_Store
 *.tgz
+tools/gen/cache/
+node_modules/
+dist/

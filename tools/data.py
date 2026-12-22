@@ -1,4 +1,4 @@
-"""Construit le dictionnaire de Liloword : src/mots.txt (un mot par ligne, A à Z, 4 à 6 lettres).
+"""Construit le dictionnaire de Liloword : src/data/mots.txt (un mot par ligne, A à Z, 4 à 6 lettres).
 
 Sources (lues comme données, jamais exécutées) :
   - an-array-of-french-words 2.0.0 (MIT, dérivée de la liste Letterpress) : index.json
@@ -43,7 +43,7 @@ def main():
     ap.add_argument('noms_json')
     ap.add_argument('--prenoms', type=float, default=0.0005, help='fréquence minimale des prénoms')
     ap.add_argument('--noms-min', type=float, default=0.01, help='fréquence minimale des noms de famille')
-    ap.add_argument('--out', default=str(ROOT / 'src' / 'mots.txt'))
+    ap.add_argument('--out', default=str(ROOT / 'src' / 'data' / 'mots.txt'))
     a = ap.parse_args()
 
     src = collections.Counter()
