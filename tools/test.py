@@ -583,7 +583,42 @@ try:
         ok(len(js(p, 'LILOAPP.state().lv')) == 0 and pid_of(p) != pid, 'téléphone : tout repart de zéro')
         ctx.close()
 
-        # ======================= 17. pages, petits écrans, tablette =======================
+        # ======================= 17. accessibilité (axe-core, WCAG 2.1 A et AA) =======================
+        print('\n— Accessibilité')
+        AXE = (ROOT / 'node_modules/axe-core/axe.min.js').read_text('utf-8')
+        ctx = new_ctx(b, bypass_csp=True)
+        p = open_page(ctx, 'axe')
+        def axe(label):
+            v = p.evaluate('''async src => { if (!window.axe) { const s = document.createElement('script'); s.textContent = src; document.head.append(s); }
+                const r = await axe.run(document, { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
+                return r.violations.map(v => v.id + ' (' + v.nodes.length + ') ' + v.nodes[0].target.join(' ')); }''', AXE)
+            ok(not v, f'{label} : aucun défaut WCAG 2.1 A/AA détecté' + ('' if not v else ' ' + '; '.join(v)[:200]))
+        p.wait_for_timeout(800)
+        axe('accueil')
+        p.click('#btn-play')
+        p.wait_for_function('() => LILOAPP.screen() === "jeu" && LILOAPP.game()', timeout=15000)
+        wait_dict(p)
+        p.wait_for_timeout(800)
+        js(p, 'document.querySelectorAll(".finger, .tuto-bubble").forEach(e => e.remove())')
+        axe('partie')
+        play_word(p, 'SOIR')
+        play_word(p, 'SOIN')
+        p.wait_for_selector('#modal.on', timeout=8000)
+        p.wait_for_timeout(2500)
+        axe('fin de niveau')
+        close_modal(p)
+        for h, label in [('#niveaux', 'carte'), ('#classement', 'classements'), ('#boutique', 'boutique'), ('#reglages', 'réglages'), ('#compte', 'compte'), ('#profil', 'profil')]:
+            go(p, h)
+            p.wait_for_timeout(1000)
+            axe(label)
+        go(p, '#reglages')
+        p.locator('[data-set="theme"][data-v="sombre"]').click()
+        go(p, '#accueil')
+        p.wait_for_timeout(500)
+        axe('accueil en couleurs sombres')
+        ctx.close()
+
+        # ======================= 18. pages, petits écrans, tablette =======================
         print('\n— Pages et tailles d’écran')
         ctx = new_ctx(b, 360, 640)
         for page in ['confidentialite.html', 'conditions.html', 'suppression.html', 'a-propos.html']:

@@ -14,7 +14,8 @@
     "@supabase/auth-js": "2.120.1"
   },
   "devDependencies": {
-    "esbuild": "0.24.2",
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
     "postgres": "3.4.5",
     "typescript": "5.7.3"
   }

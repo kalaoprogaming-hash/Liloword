@@ -152,11 +152,11 @@ export function rulesSummary(g) {
 
 /* ================= carte des mondes ================= */
 export const WORLDS = [
-  ['Village Bonbon', '#d23f72'], ['Plage Sucrée', '#c46a00'], ['Forêt Menthe', '#13857a'], ['Lac Myrtille', '#2f6ed8'],
+  ['Village Bonbon', '#c93c6d'], ['Plage Sucrée', '#ac5d00'], ['Forêt Menthe', '#127f75'], ['Lac Myrtille', '#2f6ed8'],
   ['Colline Caramel', '#a95f1c'], ['Jardin Fraise', '#c8344f'], ['Grotte Réglisse', '#6a5a80'], ['Île Citron', '#8a6d00'],
-  ['Vallée Pistache', '#4d8a1f'], ['Montagne Glacée', '#1f7fae'], ['Désert Miel', '#b05f14'], ['Volcan Cannelle', '#c0482a'],
+  ['Vallée Pistache', '#467e1c'], ['Montagne Glacée', '#1d79a7'], ['Désert Miel', '#ac5d13'], ['Volcan Cannelle', '#c0482a'],
   ['Prairie Guimauve', '#b44a8f'], ['Rivière Sirop', '#1f7894'], ['Château Chocolat', '#7a4a2e'], ['Marais Pomme', '#327d3f'],
-  ['Ciel Nuage', '#3b7cc0'], ['Port Praline', '#a35540'], ['Palais Sucre d’orge', '#c22f57'], ['Royaume Étoile', '#7b3fcf']
+  ['Ciel Nuage', '#3774b4'], ['Port Praline', '#a35540'], ['Palais Sucre d’orge', '#c22f57'], ['Royaume Étoile', '#7b3fcf']
 ];
 const PER = 50, STEP = 112;
 let worldObs = null;
@@ -210,11 +210,11 @@ function fillWorld(sec) {
     const rules = [lv.rules.boss ? 'boss' : '', lv.rules.lock ? 'case verrouillée' : '', lv.rules.via ? 'mot imposé' : '', lv.rules.noundo ? 'sans annulation' : '', lv.rules.chrono ? 'chrono' : '', lv.rules.gold ? 'mot doré' : ''].filter(Boolean);
     const b = el('button', {
       type: 'button', class: 'lv' + (rec ? ' done' : '') + (n === next ? ' next' : '') + (lv.rules.boss ? ' boss' : ''), 'data-level': n, disabled: !open,
-      'aria-label': 'Niveau ' + n + ', difficulté ' + lv.diff + (rules.length ? ', ' + rules.join(', ') : '') + (rec ? ', ' + plural(rec.s, 'étoile', 'étoiles') + (rec.gem ? ', gemme' : '') : open ? '' : ', verrouillé')
+      'aria-label': 'Niveau ' + n + (n === next ? ' (tu es ici)' : '') + ', difficulté ' + lv.diff + (rules.length ? ', ' + rules.join(', ') : '') + (rec ? ', ' + plural(rec.s, 'étoile', 'étoiles') + (rec.gem ? ', gemme' : '') : open ? '' : ', verrouillé')
     }, el('span', { class: 'n' }, String(n)), st, ric.length ? el('span', { class: 'ri', 'aria-hidden': 'true' }, ric) : null,
       rec && rec.gem ? el('span', { class: 'gm', 'aria-hidden': 'true' }, icon('i-gem')) : null,
       lv.rules.boss ? el('span', { class: 'crown', 'aria-hidden': 'true' }, icon('i-crown')) : null,
-      n === next ? el('span', { class: 'pin', 'aria-hidden': 'true' }, 'Toi') : null);
+      n === next ? el('span', { class: 'pin', 'aria-hidden': 'true' }, icon('i-user')) : null);
     b.style.left = x + '%';
     b.style.top = y + 'px';
     trail.append(b);

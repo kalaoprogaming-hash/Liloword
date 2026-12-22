@@ -88,10 +88,10 @@
   <!-- ===================== ACCUEIL ===================== -->
   <section class="screen on" id="s-home" aria-labelledby="home-h1">
     <div class="bar">
-      <button class="pill-btn" id="btn-inv" type="button" aria-label="Vies, bonus et bonbons">
-        <span class="pill lives"><svg class="ic fill" aria-hidden="true"><use href="#i-heart"/></svg><b class="js-lives">5</b><small class="js-ltimer" hidden></small></span>
-        <span class="pill"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><b class="js-hints">3</b></span>
-        <span class="pill"><svg class="ic" aria-hidden="true"><use href="#i-coin"/></svg><b class="js-bonbons">0</b></span>
+      <button class="pill-btn" id="btn-inv" type="button">
+        <span class="pill lives"><svg class="ic fill" aria-hidden="true"><use href="#i-heart"/></svg><b class="js-lives">5</b><span class="sr"> vies</span><small class="js-ltimer" hidden></small></span>
+        <span class="pill"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><b class="js-hints">3</b><span class="sr"> indices</span></span>
+        <span class="pill"><svg class="ic" aria-hidden="true"><use href="#i-coin"/></svg><b class="js-bonbons">0</b><span class="sr"> bonbons</span></span>
       </button>
       <span class="grow"></span>
       <button class="icon-btn" id="btn-settings" type="button" aria-label="Réglages"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
@@ -170,7 +170,7 @@
     <div class="bar">
       <button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
       <h1 id="lv-h1">Niveaux</h1>
-      <button class="pill-btn" id="btn-inv2" type="button" aria-label="Vies et bonus"><span class="pill lives"><svg class="ic fill" aria-hidden="true"><use href="#i-heart"/></svg><b class="js-lives">5</b><small class="js-ltimer" hidden></small></span></button>
+      <button class="pill-btn" id="btn-inv2" type="button"><span class="pill lives"><svg class="ic fill" aria-hidden="true"><use href="#i-heart"/></svg><b class="js-lives">5</b><span class="sr"> vies</span><small class="js-ltimer" hidden></small></span></button>
       <span class="bar-stars" id="lv-total"></span>
     </div>
     <div class="frame">
@@ -186,7 +186,7 @@
       <button class="icon-btn" type="button" id="btn-leave" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
       <h1 id="g-title">Niveau 1</h1>
       <button class="icon-btn" type="button" id="btn-skip" aria-label="Passer cette échelle" hidden><svg class="ic" aria-hidden="true"><use href="#i-skip"/></svg></button>
-      <button class="icon-btn" type="button" id="btn-hint" aria-label="Indice"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><span class="count" id="hint-count"></span></button>
+      <button class="icon-btn" type="button" id="btn-hint"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><span class="sr">Indice </span><span class="count" id="hint-count"></span></button>
       <button class="icon-btn" type="button" id="btn-undo" aria-label="Annuler le dernier mot"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button>
       <button class="icon-btn" type="button" id="btn-more" aria-label="Options de la partie"><svg class="ic" aria-hidden="true"><use href="#i-dots"/></svg></button>
     </div>
