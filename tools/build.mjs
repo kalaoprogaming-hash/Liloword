@@ -64,7 +64,10 @@ for (const f of dataFiles) assets['data/' + f] = FILES[f].slice(0, 10);
 const hv = createHash('sha256');
 const walkSrc = d => { for (const f of readdirSync(d).sort()) { const p = join(d, f); if (statSync(p).isDirectory()) walkSrc(p); else hv.update(relative(ROOT, p)).update(readFileSync(p)); } };
 walkSrc(SRC);
-hv.update(readFileSync(join(ROOT, 'supabase/functions/_shared/engine.js'))).update(readFileSync(join(ROOT, 'package-lock.json'))).update(esbuild.version);
+// seulement ce qui change le résultat : esbuild et la bibliothèque de connexion assemblée dans l'appli (pas les outils de test,
+// pour qu'une mise à jour de Dependabot sur ceux-ci ne change pas le site publié)
+const authVersion = JSON.parse(readFileSync(join(ROOT, 'node_modules/@supabase/auth-js/package.json'), 'utf8')).version;
+hv.update(readFileSync(join(ROOT, 'supabase/functions/_shared/engine.js'))).update('esbuild ' + esbuild.version).update('auth-js ' + authVersion);
 const V = hv.digest('hex').slice(0, 10);
 // configuration publique de l'appli
 const appConfig = {
