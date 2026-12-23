@@ -558,7 +558,14 @@ try:
         OFFLINE['on'] = False
         js(p, 'dispatchEvent(new Event("online"))')
         p.wait_for_function('() => LILOAPP.state().pend.length === 0', timeout=20000)
-        ok(local(f'/__test/count?t=levels&pid={pid}')['n'] >= 13, 'de retour en ligne : la victoire part au serveur')
+        # la file se vide dès le début de l'envoi : on attend que le serveur ait vraiment enregistré la victoire
+        n13 = 0
+        for _ in range(60):
+            n13 = local(f'/__test/count?t=levels&pid={pid}')['n']
+            if n13 >= 13:
+                break
+            p.wait_for_timeout(250)
+        ok(n13 >= 13, 'de retour en ligne : la victoire part au serveur')
 
         # ======================= 15. administration =======================
         print('\n— Administration')
