@@ -1,0 +1,8 @@
+# Recherche de secrets (gitleaks) : règles par défaut, sauf la clé publique de Supabase,
+# faite pour être dans l'appli (elle ne donne accès à rien : le schéma liloword est fermé, tout passe par la fonction).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Clé publique Supabase (publishable)"
+regexes = ['''sb_publishable_[A-Za-z0-9_-]+''']
