@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://kwocfntnpsambrdakjpi.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-src 'none'; upgrade-insecure-requests">
-<meta name="theme-color" content="#49b6f5">
+<meta name="theme-color" content="#e4f1fb">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -25,61 +25,69 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/plus-jakarta-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=948dbefe37">
-<script type="module" src="js/app-VUKHXHES.js"></script>
+<link rel="stylesheet" href="app.css?v=270412078e">
+<script type="module" src="js/app-5IVBBOSD.js"></script>
 </head>
 <body>
 <svg class="sprite" width="0" height="0" aria-hidden="true">
   <defs>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7M8.5 12H20"/></symbol>
-    <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></symbol>
-    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
-    <symbol id="i-noundo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/><path d="M3 3l18 18"/></symbol>
-    <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></symbol>
-    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
-    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.7 5.9 6.4.6-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.3 1.4-6.3L2.9 9.3l6.4-.6z"/></symbol>
-    <symbol id="i-bksp" viewBox="0 0 24 24"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-5 6M12 9l5 6"/></symbol>
-    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14.5l2.2 2.2 4.6-4.6"/></symbol>
-    <symbol id="i-ladder" viewBox="0 0 24 24"><path d="M7 2.5v19M17 2.5v19M7 6.5h10M7 11h10M7 15.5h10M7 20h10"/></symbol>
-    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><path d="M9.3 9.3a2.8 2.8 0 0 1 5.4.9c0 1.9-2.7 2.5-2.7 4.2M12 17.6h.01"/></symbol>
-    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"/></symbol>
-    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4c4-2 7 2 11 0v9c-4 2-7-2-11 0"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
-    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 3.5v5h5"/></symbol>
-    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3.5h8v5.5a4 4 0 0 1-8 0z"/><path d="M8 5.5H5a3 3 0 0 0 3.2 4.4M16 5.5h3a3 3 0 0 1-3.2 4.4M12 13v4M8.5 20.5h7M9.5 17h5"/></symbol>
-    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.2 4-6.5 8-6.5s7.2 2.3 8 6.5"/></symbol>
-    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></symbol>
-    <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4M19 12H9"/></symbol>
-    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5 4 20z"/><path d="M13.5 7l3 3"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-8A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/><path d="M9.5 13.5l2 2 3.5-3.5"/></symbol>
-    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
-    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.3-9.4C1.5 7.5 3.7 4.3 7.1 4.3c2.1 0 3.7 1.1 4.9 2.9 1.2-1.8 2.8-2.9 4.9-2.9 3.4 0 5.6 3.2 4.4 6.6-1.7 4.8-9.3 9.4-9.3 9.4z"/></symbol>
-    <symbol id="i-plus3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.8v8.4M7.8 12h8.4"/></symbol>
-    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21.5c-3.9 0-6.7-2.7-6.7-6.4 0-3.3 2.2-5.3 3.6-7.6.3 1.8 1.2 2.9 2.4 3.4-.1-3.2 1.2-5.9 3.4-7.4-.3 2.7.8 4.4 2.1 6.1 1.1 1.4 1.9 3.1 1.9 5.3 0 3.9-2.8 6.6-6.7 6.6z"/></symbol>
-    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
-    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="10" width="17" height="10.5" rx="1.6"/><path d="M2.5 10h19V6.8h-19zM12 6.8v13.7"/><path d="M12 6.8C10.8 3.6 6.6 2.9 6.6 5.2c0 1.6 2.6 1.6 5.4 1.6zM12 6.8c1.2-3.2 5.4-3.9 5.4-1.6 0 1.6-2.6 1.6-5.4 1.6z"/></symbol>
-    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2"/><path d="M10.5 18.2h3"/></symbol>
-    <symbol id="i-gem" viewBox="0 0 24 24"><path d="M6.5 3.5h11L22 9l-10 11.5L2 9z"/><path d="M2 9h20M8.5 3.5L12 9l3.5-5.5M12 9v11.5"/></symbol>
-    <symbol id="i-medal" viewBox="0 0 24 24"><circle cx="12" cy="15" r="5.5"/><path d="M8.5 10.5L5.5 3h4l2.5 5M15.5 10.5l3-7.5h-4l-2.5 5"/></symbol>
-    <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M7.2 10.5L3 8v8l4.2-2.5M16.8 10.5L21 8v8l-4.2-2.5"/></symbol>
-    <symbol id="i-shop" viewBox="0 0 24 24"><path d="M5 8h14l-1 12.5H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
-    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4L5.3 5.3"/></symbol>
-    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 21h18M6 18v-5M11 18V9M16 18v-7M20.5 18V4.5"/></symbol>
-    <symbol id="i-badge" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M8.5 13.8L7 21l5-2.5 5 2.5-1.5-7.2"/></symbol>
-    <symbol id="i-zen" viewBox="0 0 24 24"><path d="M12 20c-4.5-2-7-5.5-7-10 3 0 5.5 1.5 7 4 1.5-2.5 4-4 7-4 0 4.5-2.5 8-7 10z"/><path d="M12 14V4"/></symbol>
-    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/></symbol>
-    <symbol id="i-swords" viewBox="0 0 24 24"><path d="M4 4l9 9M4 4v4M4 4h4M20 4l-9 9M20 4v4M20 4h-4M8 16l-3 3M16 16l3 3M6.5 14.5l3 3M17.5 14.5l-3 3"/></symbol>
-    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.8l7.5 3v6c0 4.6-3.2 8.2-7.5 9.4-4.3-1.2-7.5-4.8-7.5-9.4v-6z"/></symbol>
-    <symbol id="i-via" viewBox="0 0 24 24"><circle cx="12" cy="13" r="3"/><path d="M3 13h6M15 13h6"/><path d="M12 10V3.5l4 1.6-4 1.6"/></symbol>
-    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></symbol>
-    <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3.5 18.5h17M4 16l-1-9 5.5 4L12 4.5 15.5 11 21 7l-1 9z"/></symbol>
-    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H4zM20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h6z"/></symbol>
-    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="14.5" r="4"/><path d="M10.5 11.5L20 2M16 6l2.5 2.5M18.5 3.5L21 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /><path d="M9 18h6" /><path d="M10 22h4" /></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></symbol>
+    <symbol id="i-noundo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /><path d="M3 3l18 18"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /><path d="M16 9a5 5 0 0 1 0 6" /><path d="M19.364 18.364a9 9 0 0 0 0-12.728" /></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" /></symbol>
+    <symbol id="i-bksp" viewBox="0 0 24 24"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z" /><path d="m12 9 6 6" /><path d="m18 9-6 6" /></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="m9 15 2 2 4-4" /></symbol>
+    <symbol id="i-ladder" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /><path d="M15 5.764v15" /><path d="M9 3.236v15" /></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" /><path d="M12 17h.01" /></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 2v13" /><path d="m16 6-4-4-4 4" /><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /><path d="M4 22h16" /><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M17.925 20.056a6 6 0 0 0-11.851.001" /><circle cx="12" cy="11" r="4" /><circle cx="12" cy="12" r="10" /></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="m17 15-5.5 5.5L9 18" /><path d="M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327" /></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></symbol>
+    <symbol id="i-plus3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M8 12h8" /><path d="M12 8v8" /></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" /></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><path d="M12 7v14" /><path d="M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" /><path d="M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5" /><rect x="3" y="7" width="18" height="4" rx="1" /></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" ry="2" /><path d="M12 18h.01" /></symbol>
+    <symbol id="i-gem" viewBox="0 0 24 24"><path d="M10.5 3 8 9l4 13 4-13-2.5-6" /><path d="M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3z" /><path d="M2 9h20" /></symbol>
+    <symbol id="i-medal" viewBox="0 0 24 24"><path d="M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15" /><path d="M11 12 5.12 2.2" /><path d="m13 12 5.88-9.8" /><path d="M8 7h8" /><circle cx="12" cy="17" r="5" /><path d="M12 18v-2h-.5" /></symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24"><path d="M10 7v10.9" /><path d="M14 6.1V17" /><path d="M16 7V3a1 1 0 0 1 1.707-.707 2.5 2.5 0 0 0 2.152.717 1 1 0 0 1 1.131 1.131 2.5 2.5 0 0 0 .717 2.152A1 1 0 0 1 21 8h-4" /><path d="M16.536 7.465a5 5 0 0 0-7.072 0l-2 2a5 5 0 0 0 0 7.07 5 5 0 0 0 7.072 0l2-2a5 5 0 0 0 0-7.07" /><path d="M8 17v4a1 1 0 0 1-1.707.707 2.5 2.5 0 0 0-2.152-.717 1 1 0 0 1-1.131-1.131 2.5 2.5 0 0 0-.717-2.152A1 1 0 0 1 3 16h4" /></symbol>
+    <symbol id="i-shop" viewBox="0 0 24 24"><path d="M16 10a4 4 0 0 1-8 0" /><path d="M3.103 6.034h17.794" /><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z" /></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></symbol>
+    <symbol id="i-badge" viewBox="0 0 24 24"><path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" /><circle cx="12" cy="8" r="6" /></symbol>
+    <symbol id="i-zen" viewBox="0 0 24 24"><path d="M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20" /><path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13" /></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" /></symbol>
+    <symbol id="i-swords" viewBox="0 0 24 24"><path d="m13 19 6-6" /><path d="M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5" /><path d="m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586" /><path d="m16 16 4 4" /><path d="m19 21 2-2" /><path d="m5 14 4 4" /><path d="m5 21-2-2" /><path d="M7.5 16.5 4 20" /></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
+    <symbol id="i-via" viewBox="0 0 24 24"><path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" /><circle cx="18" cy="19" r="3" /><circle cx="6" cy="5" r="3" /></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2" /><line x1="12" x2="15" y1="14" y2="11" /><circle cx="12" cy="14" r="8" /></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" /><path d="M5 21h14" /></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5v16" /><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="M21 4v16" /><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z" /></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /><path d="M15 5.764v15" /><path d="M9 3.236v15" /></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /></symbol>
     <symbol id="i-finger" viewBox="0 0 24 24"><path d="M9 11.5V4.5a1.5 1.5 0 0 1 3 0v6M12 10V8.5a1.5 1.5 0 0 1 3 0V11M15 10.5a1.5 1.5 0 0 1 3 0V15c0 3.6-2.4 6-6 6h-.5c-2.2 0-3.6-.8-4.8-2.4L4 14.4a1.6 1.6 0 0 1 2.4-2.1L9 14.5"/></symbol>
-    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/></symbol>
-    <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM18 5v14"/></symbol>
   </defs>
 </svg>
 
@@ -87,70 +95,90 @@
 
   <!-- ===================== ACCUEIL ===================== -->
   <section class="screen on" id="s-home" aria-labelledby="home-h1">
-    <div class="bar">
+    <div class="bar home-bar">
+      <h1 class="logo mini" id="home-h1" aria-label="Liloword"><span class="tile k0" aria-hidden="true">L</span><span class="tile k1" aria-hidden="true">I</span><span class="tile k2" aria-hidden="true">L</span><span class="tile k3" aria-hidden="true">O</span><span class="tile k4" aria-hidden="true">W</span><span class="tile k5" aria-hidden="true">O</span><span class="tile k6" aria-hidden="true">R</span><span class="tile k0" aria-hidden="true">D</span></h1>
+      <span class="grow"></span>
       <button class="pill-btn" id="btn-inv" type="button">
         <span class="pill lives"><svg class="ic fill" aria-hidden="true"><use href="#i-heart"/></svg><b class="js-lives">5</b><span class="sr"> vies</span><small class="js-ltimer" hidden></small></span>
-        <span class="pill"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><b class="js-hints">3</b><span class="sr"> indices</span></span>
-        <span class="pill"><svg class="ic" aria-hidden="true"><use href="#i-coin"/></svg><b class="js-bonbons">0</b><span class="sr"> bonbons</span></span>
+        <span class="pill"><svg class="ic ic-hint" aria-hidden="true"><use href="#i-bulb"/></svg><b class="js-hints">3</b><span class="sr"> indices</span></span>
+        <span class="pill"><svg class="ic ic-candy" aria-hidden="true"><use href="#i-coin"/></svg><b class="js-bonbons">0</b><span class="sr"> bonbons</span></span>
       </button>
-      <span class="grow"></span>
-      <button class="icon-btn" id="btn-settings" type="button" aria-label="Réglages"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
-      <button class="icon-btn" id="btn-account" type="button" aria-label="Mon compte"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span class="dot-on" id="acc-dot" hidden></span></button>
     </div>
     <div class="frame">
       <div class="board">
         <div class="board-scroll home">
-          <h1 class="logo" id="home-h1" aria-label="Liloword"><span class="tile k0" aria-hidden="true">L</span><span class="tile k1" aria-hidden="true">I</span><span class="tile k2" aria-hidden="true">L</span><span class="tile k3" aria-hidden="true">O</span><span class="tile k4" aria-hidden="true">W</span><span class="tile k5" aria-hidden="true">O</span><span class="tile k6" aria-hidden="true">R</span><span class="tile k0" aria-hidden="true">D</span></h1>
-          <p class="tagline">Change une lettre à la fois pour passer d'un mot à l'autre.</p>
           <p class="season" id="season" hidden></p>
 
-          <div class="demo" aria-hidden="true">
-            <div class="demo-ladder" id="demo-ladder"></div>
-            <div class="demo-note">Chaque coup donne un <b>vrai mot</b>.</div>
+          <div class="hero" id="home-hero">
+            <p class="tagline">Change une lettre à la fois pour passer d'un mot à l'autre.</p>
+            <div class="demo" aria-hidden="true">
+              <div class="demo-ladder" id="demo-ladder"></div>
+              <div class="demo-note">Chaque coup donne un <b>vrai mot</b>.</div>
+            </div>
           </div>
 
-          <button class="btn go play" id="btn-play" type="button"><span class="t">Jouer</span><span class="sub" id="play-sub">Niveau 1</span></button>
+          <!-- niveau en cours -->
+          <article class="card feature" aria-labelledby="w-lv-h">
+            <div class="card-h"><h2 id="w-lv-h">Niveau en cours</h2><a class="card-link" href="#niveaux" data-go="niveaux">Tous les niveaux</a></div>
+            <div class="lvw-main">
+              <div><p class="lvw-title" id="w-lv-title">Niveau 1</p><p class="lvw-sub" id="w-lv-world">Village Bonbon · monde 1</p></div>
+              <p class="metric" id="w-lv-pct" aria-label="Avancement du monde">0<small>%</small></p>
+            </div>
+            <div class="segbar" id="w-lv-bar" aria-hidden="true"></div>
+            <p class="lvw-line" id="w-lv-line"></p>
+            <p class="lvw-note" id="w-lv-note"></p>
+            <button class="btn go play" id="btn-play" type="button"><span class="t"><svg class="ic fill" aria-hidden="true"><use href="#i-play"/></svg>Jouer</span><span class="sub" id="play-sub">Niveau 1</span></button>
+          </article>
 
-          <div class="daily-card">
-            <button class="menu-item" id="btn-daily" type="button">
-              <svg class="ic k0" aria-hidden="true"><use href="#i-cal"/></svg>
-              <span><span class="t">Défi du jour</span><span class="s" id="daily-sub">Le même pour tout le monde</span></span>
-              <span class="r" id="daily-r"></span>
+          <!-- défi du jour -->
+          <article class="card daily-card" aria-labelledby="w-day-h">
+            <div class="card-h"><h2 id="w-day-h">Défi du jour</h2><span class="badge-st" id="daily-r"></span></div>
+            <button class="lrow" id="btn-daily" type="button">
+              <span class="ltile date" aria-hidden="true"><b id="daily-dd">1</b><small id="daily-mm">déc</small></span>
+              <span class="lmain"><span class="t">L’échelle du jour</span><span class="s wrap" id="daily-sub">Le même pour tout le monde</span></span>
+              <svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg>
             </button>
             <ol class="cal" id="cal" aria-label="Calendrier des cadeaux du défi du jour"></ol>
             <p class="cal-note" id="cal-note"></p>
-          </div>
+          </article>
 
+          <!-- autres façons de jouer -->
+          <div class="card-h solo"><h2>Autres façons de jouer</h2></div>
           <div class="modes" role="group" aria-label="Autres façons de jouer">
             <button class="mode k3" id="btn-zen" type="button"><svg class="ic" aria-hidden="true"><use href="#i-zen"/></svg><b>Zen</b><small>sans vies</small></button>
             <button class="mode k1" id="btn-course" type="button"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><b>Course</b><small>3 minutes</small></button>
             <button class="mode k5" id="btn-duel" type="button"><svg class="ic" aria-hidden="true"><use href="#i-swords"/></svg><b>Duel</b><small>entre amis</small></button>
           </div>
 
-          <div class="menu">
-            <button class="menu-item" id="btn-levels" type="button">
-              <svg class="ic k4" aria-hidden="true"><use href="#i-ladder"/></svg>
-              <span><span class="t">Niveaux</span><span class="s">1 000 niveaux, chacun plus difficile que le précédent</span></span>
-              <span class="r" id="levels-r"></span>
+          <!-- derniers niveaux gagnés -->
+          <article class="card" aria-labelledby="w-last-h" id="w-last" hidden>
+            <div class="card-h"><h2 id="w-last-h">Derniers niveaux</h2><a class="card-link" href="#niveaux" data-go="niveaux">Tout voir</a></div>
+            <ul class="lrows" id="w-last-list"></ul>
+          </article>
+
+          <!-- raccourcis -->
+          <nav class="card menu" aria-label="Raccourcis">
+            <button class="lrow" id="btn-ranks" type="button">
+              <span class="ltile k1" aria-hidden="true"><svg class="ic"><use href="#i-trophy"/></svg></span>
+              <span class="lmain"><span class="t">Classements et ligue</span><span class="s">Défi du jour, étoiles, Course, ligue</span></span>
+              <svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg>
             </button>
-            <button class="menu-item" id="btn-ranks" type="button">
-              <svg class="ic k1" aria-hidden="true"><use href="#i-trophy"/></svg>
-              <span><span class="t">Classements et ligue</span><span class="s">Défi du jour, étoiles, Course, ligue de la semaine</span></span>
+            <button class="lrow" id="btn-shop" type="button">
+              <span class="ltile k0" aria-hidden="true"><svg class="ic"><use href="#i-shop"/></svg></span>
+              <span class="lmain"><span class="t">Boutique</span><span class="s">Bonus, thèmes et Liloword+</span></span>
+              <span class="lend"><svg class="ic ic-candy" aria-hidden="true"><use href="#i-coin"/></svg><b class="js-bonbons">0</b></span>
             </button>
-            <button class="menu-item" id="btn-shop" type="button">
-              <svg class="ic k6" aria-hidden="true"><use href="#i-shop"/></svg>
-              <span><span class="t">Boutique</span><span class="s">Bonus, thèmes et Liloword+</span></span>
-              <span class="r"><b class="js-bonbons">0</b></span>
+            <button class="lrow" id="btn-profile" type="button">
+              <span class="ltile k5" aria-hidden="true"><svg class="ic"><use href="#i-badge"/></svg></span>
+              <span class="lmain"><span class="t">Profil et badges</span><span class="s">Tes statistiques et tes records</span></span>
+              <span class="lend muted" id="levels-r"></span>
             </button>
-            <button class="menu-item" id="btn-profile" type="button">
-              <svg class="ic k5" aria-hidden="true"><use href="#i-badge"/></svg>
-              <span><span class="t">Profil et badges</span><span class="s">Tes statistiques et tes records</span></span>
+            <button class="lrow" id="btn-rules" type="button">
+              <span class="ltile k4" aria-hidden="true"><svg class="ic"><use href="#i-help"/></svg></span>
+              <span class="lmain"><span class="t">Comment jouer</span><span class="s">Les règles en trente secondes</span></span>
+              <svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg>
             </button>
-            <button class="menu-item" id="btn-rules" type="button">
-              <svg class="ic k3" aria-hidden="true"><use href="#i-help"/></svg>
-              <span><span class="t">Comment jouer</span><span class="s">Les règles en trente secondes</span></span>
-            </button>
-          </div>
+          </nav>
           <p class="foot-note" id="home-foot"></p>
           <div class="tip" id="ios-tip" hidden>
             <p>Pour avoir Liloword comme une appli (et ne rien perdre), touche <b>Partager</b> puis <b>« Sur l’écran d’accueil »</b>.</p>
@@ -168,7 +196,6 @@
   <!-- ===================== NIVEAUX ===================== -->
   <section class="screen" id="s-levels" aria-labelledby="lv-h1" hidden>
     <div class="bar">
-      <button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
       <h1 id="lv-h1">Niveaux</h1>
       <button class="pill-btn" id="btn-inv2" type="button"><span class="pill lives"><svg class="ic fill" aria-hidden="true"><use href="#i-heart"/></svg><b class="js-lives">5</b><span class="sr"> vies</span><small class="js-ltimer" hidden></small></span></button>
       <span class="bar-stars" id="lv-total"></span>
@@ -214,7 +241,6 @@
   <!-- ===================== CLASSEMENTS ===================== -->
   <section class="screen" id="s-ranks" aria-labelledby="rk-h1" hidden>
     <div class="bar">
-      <button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
       <h1 id="rk-h1">Classements</h1>
     </div>
     <div class="frame">
@@ -237,25 +263,32 @@
 
   <!-- ===================== COMPTE, PROFIL, BOUTIQUE, RÉGLAGES, DUELS ===================== -->
   <section class="screen" id="s-account" aria-label="Mon compte" hidden>
-    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t">Mon compte</span></div>
+    <div class="bar"><span class="bar-t ghost">Mon compte</span><button class="icon-btn" id="btn-settings2" type="button" aria-label="Réglages"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button></div>
     <div class="frame"><div class="board"><div class="board-scroll" id="acc-box"></div></div></div>
   </section>
   <section class="screen" id="s-profile" aria-label="Profil et badges" hidden>
-    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t">Profil</span></div>
+    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t ghost">Profil</span></div>
     <div class="frame"><div class="board"><div class="board-scroll" id="pf-box"></div></div></div>
   </section>
   <section class="screen" id="s-shop" aria-label="Boutique" hidden>
-    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t">Boutique</span></div>
+    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t ghost">Boutique</span></div>
     <div class="frame"><div class="board"><div class="board-scroll" id="sh-box"></div></div></div>
   </section>
   <section class="screen" id="s-settings" aria-label="Réglages" hidden>
-    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t">Réglages</span></div>
+    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t ghost">Réglages</span></div>
     <div class="frame"><div class="board"><div class="board-scroll" id="st-box"></div></div></div>
   </section>
   <section class="screen" id="s-duel" aria-label="Duels" hidden>
-    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t">Duels</span></div>
+    <div class="bar"><button class="icon-btn" type="button" data-back="accueil" aria-label="Retour"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><span class="bar-t ghost">Duels</span></div>
     <div class="frame"><div class="board"><div class="board-scroll" id="du-box"></div></div></div>
   </section>
+  <nav class="tabbar" id="tabbar" aria-label="Navigation principale">
+    <a class="tb" href="#accueil" data-go="accueil" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Accueil</span></a>
+    <a class="tb" href="#niveaux" data-go="niveaux"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg><span>Niveaux</span></a>
+    <button class="fab" id="tab-play" type="button" aria-label="Jouer"><svg class="ic fill" aria-hidden="true"><use href="#i-play"/></svg></button>
+    <a class="tb" href="#classement" data-go="classement"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span>Classement</span></a>
+    <a class="tb" href="#compte" data-go="compte"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span>Compte</span><span class="dot-on" id="acc-dot" hidden></span></a>
+  </nav>
 </main>
 
 <div class="modal" id="modal">

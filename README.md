@@ -1,6 +1,6 @@
 # Liloword
 
-Jeu de mots en application web installable (PWA), en **style Bonbons** : chaque lettre est un bonbon brillant (toujours la même couleur pour une même lettre), sur un ciel bleu, avec confettis à chaque victoire. On passe d'un mot à un autre en **changeant une seule lettre à la fois** : « Passe de VOIR à SOIN » → VOIR, SOIR, SOIN.
+Jeu de mots en application web installable (PWA), en **style Bonbons** : chaque lettre est un bonbon brillant (toujours la même couleur pour une même lettre), avec confettis à chaque victoire. L'interface est en cartes (« widgets »), avec des icônes au trait (Lucide), la police Plus Jakarta Sans et une barre d'onglets en bas (Accueil, Niveaux, bouton Jouer au centre, Classement, Compte) ; thème clair « ciel » et thème sombre vert profond (réglage Couleurs). On passe d'un mot à un autre en **changeant une seule lettre à la fois** : « Passe de VOIR à SOIN » → VOIR, SOIR, SOIN.
 
 **Jouer : https://kalaoprogaming-hash.github.io/Liloword/** · présentation : `a-propos.html`
 
@@ -99,4 +99,4 @@ Tout envoi sur `main` lance les tests (GitHub Actions) ; la publication du site 
 
 ## Crédits
 
-Mots : « an-array-of-french-words » (MIT). Prénoms et noms : data.gouv.fr (Licence Ouverte), via @socialgouv/match-entities (Apache 2.0). Mots courants : FrequencyWords d'Hermit Dave (CC BY-SA 4.0). Définitions : Wiktionnaire (CC BY-SA 4.0). Polices Fredoka et Atkinson Hyperlegible (SIL OFL 1.1). Connexion : @supabase/auth-js (MIT). Détails dans `src/LICENCES.txt`.
+Mots : « an-array-of-french-words » (MIT). Prénoms et noms : data.gouv.fr (Licence Ouverte), via @socialgouv/match-entities (Apache 2.0). Mots courants : FrequencyWords d'Hermit Dave (CC BY-SA 4.0). Définitions : Wiktionnaire (CC BY-SA 4.0). Polices Fredoka et Plus Jakarta Sans (SIL OFL 1.1). Icônes : Lucide (ISC). Connexion : @supabase/auth-js (MIT). Détails dans `src/LICENCES.txt`.

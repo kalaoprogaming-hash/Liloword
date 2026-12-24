@@ -30,11 +30,18 @@ export const unlocked = n => n === 1 || !!state.lv[n] || !!state.lv[n - 1];
 export function streakNow() { const s = state.streak; return s.last >= todayDay() - 1 ? s.n : 0; }
 export function renderHome() {
   const cur = state.cur, n = nextLevel(), lv = D.levels && D.levels[(cur ? cur.n : n) - 1];
-  setText($('#play-sub'), (cur ? 'Reprendre le niveau ' + cur.n : n ? 'Niveau ' + n : 'Tous les niveaux sont finis !') + (lv ? ' · difficulté ' + lv.diff : '') + (state.combo >= 2 ? ' · combo ×' + state.combo : ''));
+  setText($('#play-sub'), cur ? 'Reprendre le niveau ' + cur.n : n ? 'Niveau ' + n : 'Tous les niveaux sont finis !');
+  renderLevelWidget(cur ? cur.n : n, lv);
+  renderLastLevels();
+  const hero = $('#home-hero');
+  if (hero) hero.hidden = levelsDone() >= 3;
   const d = cachedDaily(), rec = d && state.days[d.key], sn = streakNow(), serie = sn > 0 ? ' · série de ' + plural(sn, 'jour', 'jours') : '';
+  renderDailyDate(d);
   if (!d) { setText($('#daily-sub'), navigator.onLine ? 'Chargement du défi…' : 'Hors connexion : le défi arrive avec Internet'); setText($('#daily-r'), ''); }
   else if (rec && rec.m) { setText($('#daily-sub'), 'Réussi en ' + plural(rec.m, 'coup', 'coups') + ', objectif ' + d.par + serie); setText($('#daily-r'), 'fait'); }
   else { setText($('#daily-sub'), d.a + ' → ' + d.b + ', objectif ' + d.par + serie); setText($('#daily-r'), state.curDay && state.curDay.n === d.day ? 'en cours' : rec && rec.gave ? 'vu' : ''); }
+  const st = $('#daily-r');
+  if (st) st.className = 'badge-st' + (st.textContent === 'fait' ? ' ok' : st.textContent === 'en cours' ? ' wait' : '');
   renderCalendar(d && rec && rec.m);
   renderInv();
   const lr = $('#levels-r'); lr.textContent = ''; lr.append(star(true), ' ' + totalStars());
@@ -47,6 +54,63 @@ export function renderHome() {
   renderDemo(false);
   clearInterval(demoT);
   demoT = setInterval(() => { if (app.current() === 'accueil' && !document.hidden) { demoI++; renderDemo(true); } }, 4200);
+}
+/* widget « niveau en cours » : le monde, son avancement en 5 tranches de 10 niveaux, les étoiles */
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+function renderLevelWidget(shown, lv) {
+  const title = $('#w-lv-title');
+  if (!title || !D.levels) return;
+  const total = D.levels.length, num = shown || total, w = Math.min(WORLDS.length - 1, Math.floor((num - 1) / 50)), W = WORLDS[w];
+  let doneW = 0, starsW = 0;
+  for (let i = w * 50 + 1; i <= Math.min(total, w * 50 + 50); i++) { const r = state.lv[i]; if (r) { doneW++; starsW += r.s || 0; } }
+  setText(title, shown ? 'Niveau ' + num : 'Tous les niveaux sont finis !');
+  setText($('#w-lv-world'), W[0] + ' · monde ' + (w + 1));
+  const pct = Math.round(100 * doneW / 50), m = $('#w-lv-pct');
+  m.textContent = '';
+  m.append(String(pct), el('small', null, '%'));
+  m.setAttribute('aria-label', 'Monde ' + (w + 1) + ' : ' + pct + ' % des niveaux gagnés');
+  const bar = $('#w-lv-bar');
+  bar.textContent = '';
+  for (let k = 0; k < 5; k++) {
+    let dn = 0;
+    for (let i = w * 50 + k * 10 + 1; i <= w * 50 + k * 10 + 10; i++) if (state.lv[i]) dn++;
+    const b = el('b');
+    b.style.setProperty('--p', (dn * 10) + '%');
+    bar.append(el('i', null, b));
+  }
+  const line = $('#w-lv-line');
+  line.textContent = '';
+  line.append(el('b', null, String(doneW)), ' sur 50 niveaux · ', el('b', null, String(starsW)), ' étoiles sur 150');
+  const note = $('#w-lv-note');
+  note.textContent = '';
+  if (lv) note.append(icon('i-sparkles'), 'Difficulté ' + lv.diff + (lv.par ? ' · objectif ' + plural(lv.par, 'coup', 'coups') : '') + (state.combo >= 2 ? ' · combo ×' + state.combo : ''));
+  note.hidden = !lv;
+}
+/* derniers niveaux gagnés : les plus hauts (la carte en garde tout le détail) */
+function renderLastLevels() {
+  const box = $('#w-last'), list = $('#w-last-list');
+  if (!box || !list || !D.levels) return;
+  const nums = Object.keys(state.lv).map(Number).filter(x => x > 0).sort((a, b) => b - a).slice(0, 4);
+  box.hidden = !nums.length;
+  list.textContent = '';
+  for (const k of nums) {
+    const r = state.lv[k], W = WORLDS[Math.min(WORLDS.length - 1, Math.floor((k - 1) / 50))], words = String(r.c || '').split(/\s+/).filter(Boolean);
+    const t = el('span', { class: 'ltile lvl', 'aria-hidden': 'true' }, String(k));
+    t.style.setProperty('--wc', W[1]);
+    const stars = el('span', { class: 'lend', 'aria-label': plural(r.s || 0, 'étoile', 'étoiles') });
+    for (let i = 0; i < 3; i++) stars.append(star(i < (r.s || 0)));
+    const sub = [plural(r.m, 'coup', 'coups'), r.t ? duree(r.t) : '', r.gem ? 'gemme' : '', r.md ? 'médaille ' + ['', 'de bronze', 'd’argent', 'd’or'][r.md] : ''].filter(Boolean).join(' · ');
+    list.append(el('li', null, el('button', { type: 'button', class: 'lrow', 'data-level': String(k) }, t,
+      el('span', { class: 'lmain' }, el('span', { class: 't' }, 'Niveau ' + k + (words.length > 1 ? ' · ' + words[0] + ' → ' + words[words.length - 1] : '')), el('span', { class: 's' }, sub)), stars)));
+  }
+}
+/* tuile du défi : le jour et le mois (heure universelle, comme le défi) */
+function renderDailyDate(d) {
+  const dd = $('#daily-dd'), mm = $('#daily-mm');
+  if (!dd || !mm) return;
+  const day = d ? d.day : todayDay(), dt = new Date(Date.UTC(2026, 11, 1) + day * 864e5);
+  setText(dd, String(dt.getUTCDate()));
+  setText(mm, MOIS[dt.getUTCMonth()]);
 }
 /* calendrier des 7 cadeaux du défi du jour : ce que donne aujourd'hui, et demain */
 function renderCalendar(doneToday) {

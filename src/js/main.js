@@ -19,9 +19,18 @@ const SCREENS = { accueil: 's-home', niveaux: 's-levels', jeu: 's-game', classem
 let stack = [], current = '', replacing = false, reloadWhenFree = false;
 app.current = () => current;
 export function go(name) { if (location.hash.slice(1) === name) show(name); else location.hash = name; }
+/* retour : l'écran d'avant (par exemple la partie, après la boutique), sinon l'écran parent */
 export function back(parent) {
-  if (stack.length > 1 && stack[stack.length - 2] === parent) history.back();
+  if (stack.length > 1) history.back();
   else { replacing = true; location.replace('#' + parent); }
+}
+/* barre d'onglets : l'onglet de l'écran affiché ; cachée pendant une partie */
+const TAB_OF = { accueil: 'accueil', duel: 'accueil', niveaux: 'niveaux', classement: 'classement', compte: 'compte', profil: 'compte', boutique: 'compte', reglages: 'compte' };
+function setTab(name) {
+  const bar = $('#tabbar');
+  if (!bar) return;
+  bar.hidden = name === 'jeu';
+  $$('#tabbar [data-go]').forEach(a => { if (a.dataset.go === TAB_OF[name]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 function route() {
   let name = location.hash.slice(1);
@@ -40,6 +49,7 @@ function show(name) {
   if (name !== 'jeu' && current === 'jeu' && GM.G && !GM.G.done) { GM.clockStop(); GM.saveCur(); }
   current = name;
   $$('.screen').forEach(s => { const on = s.id === SCREENS[name]; s.classList.toggle('on', on); s.toggleAttribute('hidden', !on); });
+  setTab(name);
   if (!D.levels) return;
   render(name);
   const h = $('#' + SCREENS[name] + ' h1');
@@ -116,7 +126,7 @@ function wire() {
       case 'btn-skip': GM.courseSkip(); break;
       case 'btn-more': GM.openMore(); break;
       case 'btn-leave': GM.leaveGame(); break;
-      case 'btn-play': {
+      case 'btn-play': case 'tab-play': {
         const c = state.cur;
         if (c && c.mode === 'niveau' && D.levels[c.n - 1]) GM.startLevel(c.n);
         else { const n = S.nextLevel(); if (n) GM.startLevel(n); else go('niveaux'); }
@@ -134,7 +144,7 @@ function wire() {
       case 'btn-profile': go('profil'); break;
       case 'btn-rules': S.openRules(); break;
       case 'btn-account': go('compte'); break;
-      case 'btn-settings': go('reglages'); break;
+      case 'btn-settings': case 'btn-settings2': go('reglages'); break;
       case 'tab-jour': case 'tab-etoiles': case 'tab-course': case 'tab-ligue': S.setRkTab(t.id.slice(4)); S.renderRanks(); break;
       case 'acc-pseudo': S.openPseudo(); break;
       case 'acc-out': S.signOut(); break;

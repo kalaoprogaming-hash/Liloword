@@ -95,7 +95,7 @@ export function applySettings() {
   h.setAttribute('data-skin', s.skin || 'bonbons');
   h.toggleAttribute('data-reduce-motion', s.motion === 'reduit');
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute('content', dark ? '#14243a' : '#49b6f5');
+  if (m) m.setAttribute('content', dark ? '#07130f' : '#e4f1fb');
 }
 
 /* ---------- petits calculs sur la progression ---------- */

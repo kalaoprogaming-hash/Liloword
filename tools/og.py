@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FONT = (ROOT / 'src/fonts/fredoka-latin-700-normal.woff2').as_uri()
-FONT5 = (ROOT / 'src/fonts/fredoka-latin-500-normal.woff2').as_uri()
+FONT5 = (ROOT / 'src/fonts/plus-jakarta-sans-latin-600-normal.woff2').as_uri()   # le texte ; les lettres restent en Fredoka
 COL = [('#e8457a', '#c22d62'), ('#d97706', '#b45f00'), ('#ffc93c', '#e0a800'), ('#14968a', '#0e7a70'),
        ('#3f7cf0', '#2a5fc9'), ('#9b5de5', '#7a3fc4'), ('#43a11e', '#33801a')]
 
