@@ -12,6 +12,7 @@ const PORT = +(process.argv[2] || 8787);
 process.env.SUPABASE_DB_URL = process.env.PGURL || 'postgres://postgres@127.0.0.1:55433/postgres';
 process.env.SUPABASE_URL = 'https://test.local';
 process.env.SUPABASE_ANON_KEY = 'anon';
+process.env.LILO_DEV = '1';   // adresses locales et services de test acceptés (jamais en ligne)
 const ROOT = new URL('../../', import.meta.url).pathname;
 const db = postgres(process.env.SUPABASE_DB_URL, { max: 3, onnotice: () => {} });
 const sha = t => createHash('sha256').update(t, 'utf8').digest('hex');
@@ -63,7 +64,7 @@ await import('./fn.mjs');
 const H = globalThis.__handler;
 
 const TABLES = new Set(['accounts', 'players', 'saves', 'levels', 'reveals', 'starts', 'flags', 'suspects', 'totals', 'daily', 'course', 'duels', 'duel_results',
-  'league', 'gifts', 'reports', 'messages', 'events', 'errors', 'push_subs']);
+  'league', 'gifts', 'reports', 'messages', 'events', 'errors', 'push_subs', 'tokens']);
 async function test(u, res) {
   const q = u.searchParams, send = (o, st = 200) => { res.writeHead(st, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(o)); };
   switch (u.pathname) {

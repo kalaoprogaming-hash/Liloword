@@ -18,7 +18,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DOCS, SHOTS = ROOT / 'docs', ROOT / 'shots'
+DOCS, SHOTS = ROOT / '.test-site', ROOT / 'shots'   # la version de test : le site publié (docs/) n'a pas les crochets LILOAPP
 SHOTS.mkdir(exist_ok=True)
 PORT, FNPORT = 8766, 8787
 URL = f'http://127.0.0.1:{PORT}/'
@@ -190,6 +190,10 @@ def unnamed_buttons(p):
 
 
 # ------------------------------------------------------------------------------------------------
+subprocess.run(['node', str(ROOT / 'tools/build.mjs'), '--test'], check=True, stdout=subprocess.DEVNULL)
+prod_js = ''.join(f.read_text(encoding='utf-8') for f in (ROOT / 'docs' / 'js').glob('*.js'))
+ok(prod_js and 'LILOAPP' not in prod_js and 'LILOAPP' in ''.join(f.read_text(encoding='utf-8') for f in (DOCS / 'js').glob('*.js')),
+   'site publié sans crochet de test (LILOAPP seulement dans la version de test)')
 procs = [subprocess.Popen(['node', str(ROOT / 'tools/serveur/http.mjs'), str(FNPORT)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT),
          subprocess.Popen([sys.executable, str(ROOT / 'tools/serve.py'), str(DOCS), str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
 for _ in range(60):
@@ -516,6 +520,15 @@ try:
         p3.wait_for_function(f'() => Object.keys(LILOAPP.state().lv).length >= 12', timeout=20000)
         ok(pid_of(p3) == pid, 'autre téléphone : le code rend le même compte')
         ok(len(js(p3, 'LILOAPP.state().lv')) >= 12, 'autre téléphone : les niveaux reviennent')
+        # le premier téléphone déconnecte les autres (téléphone perdu) : l'autre perd l'accès, le code de sauvegarde change
+        go(p, '#accueil')
+        js(p, 'LILOAPP.net().me && (LILOAPP.net().me.devices = 2)')   # sans attendre la prochaine synchronisation
+        go(p, '#compte')
+        p.wait_for_selector('#acc-others', timeout=8000)
+        p.click('#acc-others')
+        p.click('#others-ok')
+        p.wait_for_function(f'() => document.querySelector(".code-box .code") && document.querySelector(".code-box .code").textContent !== "{code_txt}"', timeout=10000)
+        ok(local(f'/__test/count?t=tokens&pid={pid}')['n'] == 1, 'déconnecter mes autres appareils : seul ce téléphone garde un jeton, et un nouveau code est affiché')
         ctx3.close()
 
         # ======================= 13. connexion avec un compte (simulée) =======================

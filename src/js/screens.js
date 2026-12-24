@@ -3,7 +3,7 @@
 import { app, $, $$, el, icon, star, kc, plural, duree, mmss, sound, toast, openModal, closeModal, setText, rankTxt, dateLabel, tiles, nf, isIOS, standalone, C } from './util.js';
 import { state, persist, localOk, totalStars, levelsDone, gemsCount, medalsCount, applySettings, getId, setId, DEFAULT_SETTINGS, wipeLocal } from './store.js';
 import { D, LW } from './data.js';
-import { N, api, getJSON, sync, track, ensureGuest, loadAuth, authClient, hasSession, online } from './net.js';
+import { N, api, getJSON, sync, track, ensureGuest, loadAuth, authClient, hasSession, online, logoutOthers } from './net.js';
 import * as E from './economy.js';
 import { G, startLevel, startDaily, startZen, startCourse, startDuel, cachedDaily, fetchDaily, todayDay, livesLine, shareText, levelPair } from './game.js';
 
@@ -89,7 +89,7 @@ export function openNoLives() {
     sh.append(el('p', { class: 'line' }, 'Prochaine vie dans ', el('b', { class: 'js-timer' }, mmss(E.nextLifeMs() / 1000)), '.'));
     sh.append(el('p', null, 'Une vie revient toutes les 20 minutes, jusqu’à 5. En attendant : le défi du jour, le mode Zen et la Course ne coûtent pas de vie.'));
     const d = cachedDaily(), done = d && state.days[d.key] && (state.days[d.key].m || state.days[d.key].gave), act = el('div', { class: 'actions' });
-    if (state.bonbons >= 20) act.append(el('button', { type: 'button', class: 'btn go', onclick: () => { if (E.buy(E.SHOP[2])) { closeModal(); toast('+1 vie', 'good'); renderInv(); } } }, icon('i-heart'), 'Une vie : 20 bonbons (tu en as ' + state.bonbons + ')'));
+    if (state.bonbons >= E.SHOP[2].price) act.append(el('button', { type: 'button', class: 'btn go', onclick: () => { if (E.buy(E.SHOP[2])) { closeModal(); toast('+1 vie', 'good'); renderInv(); } } }, icon('i-heart'), 'Une vie : ' + E.SHOP[2].price + ' bonbons (tu en as ' + state.bonbons + ')'));
     if (app.adReady && app.adReady()) act.append(el('button', { type: 'button', class: 'btn small', onclick: () => app.watchAd('vie', ok => { if (ok) { const L = E.settleLives(); L.n = Math.min(E.LMAX, L.n + 1); E.touchInv(); closeModal(); renderInv(); toast('+1 vie', 'good'); } }) }, icon('i-play'), 'Regarder une vidéo : une vie'));
     if (!done) act.append(el('button', { type: 'button', class: 'btn small', onclick: () => { closeModal(); startDaily(); } }, icon('i-cal'), 'Jouer le défi du jour'));
     act.append(el('div', { class: 'two' },
@@ -330,6 +330,12 @@ export function renderAccount() {
     box.append(el('p', { class: 'sub-board' }, 'Connecté avec ' + how + (u.email ? ' · ' + u.email : '') + '. Sur un autre téléphone, connecte-toi avec le même compte : tout revient.'),
       el('div', { class: 'stack' }, el('button', { type: 'button', class: 'btn', id: 'acc-out' }, icon('i-out'), 'Se déconnecter')));
   }
+  // appareils : un téléphone perdu, ou un code de sauvegarde vu par quelqu'un → déconnecter les autres
+  const nDev = (N.me && N.me.devices) || 0;
+  if (id && (nDev > 1 || s)) box.append(el('div', { class: 'code-box' }, el('h2', null, icon('i-shield'), 'Mes appareils'),
+    el('p', null, (nDev > 1 ? 'Ta progression est ouverte sur ' + plural(nDev, 'appareil', 'appareils') + '. ' : '') +
+      'Un téléphone perdu, ou un code de sauvegarde vu par quelqu’un ? Déconnecte les autres appareils : seul celui-ci garde l’accès.'),
+    el('button', { type: 'button', class: 'btn small', id: 'acc-others', onclick: confirmOthers }, icon('i-out'), 'Déconnecter mes autres appareils')));
   // parrainage
   if (state.refCode) {
     const link = C.site + '?parrain=' + state.refCode, inv = N.refInfo;
@@ -342,6 +348,27 @@ export function renderAccount() {
     N.admin ? el('a', { class: 'btn small', href: 'admin.html' }, icon('i-chart'), 'Administration') : null));
   box.append(el('p', null, el('button', { type: 'button', class: 'link', id: 'acc-del' }, 'Supprimer mes données')));
   box.append(el('p', { class: 'foot-note links' }, el('a', { href: 'confidentialite.html' }, 'Confidentialité'), ' · ', el('a', { href: 'conditions.html' }, 'Conditions d’utilisation'), ' · ', el('a', { href: 'suppression.html' }, 'Supprimer mes données (aide)')));
+}
+function confirmOthers() {
+  const guest = !N.session;
+  openModal(sh => {
+    sh.append(el('h2', { id: 'm-title' }, 'Déconnecter mes autres appareils ?'));
+    sh.append(el('p', null, 'Les autres téléphones et ordinateurs perdent l’accès à ta progression. Celui-ci la garde.' +
+      (guest ? ' Ton code de sauvegarde est aussi remplacé par un nouveau : note-le, l’ancien ne marchera plus.' : '')));
+    const err = el('p', { class: 'err' });
+    sh.append(err, el('div', { class: 'actions' }, el('div', { class: 'two' },
+      el('button', { type: 'button', class: 'btn small danger', id: 'others-ok', onclick: function () {
+        this.disabled = true;
+        logoutOthers().then(n => {
+          if (n === null) { this.disabled = false; err.textContent = 'Impossible pour le moment (pas de réseau ?) : réessaie.'; return; }
+          closeModal();
+          toast(n ? plural(n, 'appareil déconnecté', 'appareils déconnectés') + '.' : 'Aucun autre appareil n’était connecté.', 'good');
+          if (N.me) N.me.devices = 1;
+          if (guest) newCode(); else renderAccount();
+        });
+      } }, 'Déconnecter'),
+      el('button', { type: 'button', class: 'btn small', onclick: closeModal }, 'Annuler'))));
+  });
 }
 function copy(t) { if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast('Copié.', 'good'), () => toast(t)); else toast(t); }
 function newCode() {
@@ -601,9 +628,9 @@ export function shopClick(t) {
 export function openShopFor(what) {
   openModal(sh => {
     sh.append(el('h2', { id: 'm-title' }, 'Plus d’indice'));
-    sh.append(el('p', null, 'Les coffres, les combos et le calendrier du défi du jour en donnent. Ou échange des bonbons : 25 pour un indice (tu en as ' + state.bonbons + ').'));
+    sh.append(el('p', null, 'Les coffres, les combos et le calendrier du défi du jour en donnent. Ou échange des bonbons : ' + E.SHOP[0].price + ' pour un indice (tu en as ' + state.bonbons + ').'));
     sh.append(el('div', { class: 'actions' },
-      el('button', { type: 'button', class: 'btn go', disabled: state.bonbons < 25, onclick: () => { if (E.buy(E.SHOP[0])) { closeModal(); renderInv(); app.renderGame && app.renderGame(); } } }, icon('i-bulb'), 'Un indice : 25 bonbons'),
+      el('button', { type: 'button', class: 'btn go', disabled: state.bonbons < E.SHOP[0].price, onclick: () => { if (E.buy(E.SHOP[0])) { closeModal(); renderInv(); app.renderGame && app.renderGame(); } } }, icon('i-bulb'), 'Un indice : ' + E.SHOP[0].price + ' bonbons'),
       el('button', { type: 'button', class: 'btn small', onclick: closeModal }, 'Plus tard')));
   });
   void what;

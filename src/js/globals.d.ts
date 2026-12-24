@@ -4,6 +4,8 @@ declare const __CONFIG__: {
   levels: string[]; dict: string; common: string; course: string; duel: string;
   ads: null | { client: string; slot?: string };
 };
+// vrai seulement dans la version de test (crochets pour les tests automatiques)
+declare const __TEST__: boolean;
 
 // propriétés propres à certains navigateurs ou ajoutées par des scripts tiers (vérification de types seulement)
 interface Window { adsbygoogle?: any[]; adBreak?: (o: any) => void; adConfig?: (o: any) => void; webkitAudioContext?: typeof AudioContext; LILOAPP?: any }

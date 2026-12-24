@@ -13,7 +13,8 @@ import * as LW from '../supabase/functions/_shared/engine.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const RACINE = process.argv.includes('--racine');
-const OUT = join(ROOT, RACINE ? 'dist' : 'docs'), SRC = join(ROOT, 'src'), FN = join(ROOT, 'supabase/functions/liloword');
+const TEST = process.argv.includes('--test');   // version de test (crochets LILOAPP), dans .test-site/ : jamais publiée
+const OUT = join(ROOT, TEST ? '.test-site' : RACINE ? 'dist' : 'docs'), SRC = join(ROOT, 'src'), FN = join(ROOT, 'supabase/functions/liloword');
 const REPO = 'kalaoprogaming-hash/Liloword';
 const SITE = 'https://kalaoprogaming-hash.github.io/Liloword/';
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -83,7 +84,7 @@ const appConfig = {
 const res = await esbuild.build({
   entryPoints: { app: join(SRC, 'js/main.js'), admin: join(SRC, 'js/admin.js') }, bundle: true, splitting: true, format: 'esm', target: 'es2020',
   outdir: join(OUT, 'js'), entryNames: '[name]-[hash]', chunkNames: 'part-[hash]', minify: true, sourcemap: false, metafile: true, logLevel: 'warning',
-  define: { __CONFIG__: JSON.stringify(appConfig) }, legalComments: 'none'
+  define: { __CONFIG__: JSON.stringify(appConfig), __TEST__: TEST ? 'true' : 'false' }, legalComments: 'none'
 });
 const outs = Object.keys(res.metafile.outputs).map(p => relative(OUT, join(ROOT, p)).split('\\').join('/'));
 const appJs = outs.find(p => /^js\/app-/.test(p)), adminJs = outs.find(p => /^js\/admin-/.test(p));
@@ -97,7 +98,7 @@ const ADS_CSP = { script: ' https://pagead2.googlesyndication.com https://*.adtr
   connect: ' https://pagead2.googlesyndication.com https://*.adtrafficquality.google', img: ' https://pagead2.googlesyndication.com https://*.googlesyndication.com' };
 const withAds = t => !appConfig.ads ? t : t.replace(/script-src 'self'/, "script-src 'self'" + ADS_CSP.script)
   .replace(/connect-src 'self'/, "connect-src 'self'" + ADS_CSP.connect).replace(/img-src 'self' data:/, "img-src 'self' data:" + ADS_CSP.img)
-  .replace(/object-src 'none'/, "object-src 'none'; frame-src" + ADS_CSP.frame);
+  .replace(/frame-src 'none'/, "frame-src" + ADS_CSP.frame);
 // pages
 const pages = readdirSync(SRC).filter(f => f.endsWith('.html'));
 for (const f of pages) {

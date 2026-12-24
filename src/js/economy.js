@@ -3,8 +3,10 @@
 import { app, plural, toast, sound } from './util.js';
 import { state, persist, levelsDone, totalStars, gemsCount, medalsCount } from './store.js';
 import { N, clock, track } from './net.js';
+import { LW } from './data.js';
 
-export const LMAX = 5, REGEN = 20 * 60000, HMAX = 15, PMAX = 9, PLUS = 3;
+/* plafonds et prix : ceux du moteur partagé, que le serveur utilise aussi pour vérifier chaque sauvegarde */
+export const LMAX = LW.CAPS.lives, REGEN = 20 * 60000, HMAX = LW.CAPS.hints, PMAX = LW.CAPS.plus, PLUS = 3;
 export const plusActive = () => !!N.plus;   // Liloword+ : vies illimitées, pas de publicité, thèmes offerts
 
 /* ---------- vies : calculées sans rien enregistrer ; l'heure du serveur corrige tout ---------- */
@@ -103,16 +105,16 @@ export function levelReward(o) {   // o : { fresh, stars, gem, rare, gold, medal
 
 /* ---------- boutique ---------- */
 export const SHOP = [
-  { id: 'hint', label: 'Un indice', price: 25, icon: 'i-bulb', can: () => state.hints < HMAX, buy: () => { state.hints++; } },
-  { id: 'plus', label: 'Une rallonge (+3 coups)', price: 35, icon: 'i-plus3', can: () => state.plus < PMAX, buy: () => { state.plus++; } },
-  { id: 'life', label: 'Une vie', price: 20, icon: 'i-heart', can: () => lives().n < LMAX, buy: () => { const L = settleLives(); L.n = Math.min(LMAX, L.n + 1); } },
-  { id: 'lives', label: 'Toutes les vies', price: 60, icon: 'i-heart', can: () => lives().n < LMAX - 1, buy: () => { state.lives = { n: LMAX, at: clock() }; } }
+  { id: 'hint', label: 'Un indice', price: LW.PRICES.hint, icon: 'i-bulb', can: () => state.hints < HMAX, buy: () => { state.hints++; } },
+  { id: 'plus', label: 'Une rallonge (+3 coups)', price: LW.PRICES.plus, icon: 'i-plus3', can: () => state.plus < PMAX, buy: () => { state.plus++; } },
+  { id: 'life', label: 'Une vie', price: LW.PRICES.life, icon: 'i-heart', can: () => lives().n < LMAX, buy: () => { const L = settleLives(); L.n = Math.min(LMAX, L.n + 1); } },
+  { id: 'lives', label: 'Toutes les vies', price: LW.PRICES.lives, icon: 'i-heart', can: () => lives().n < LMAX - 1, buy: () => { state.lives = { n: LMAX, at: clock() }; } }
 ];
 export const SKINS = [
   { id: 'bonbons', name: 'Bonbons', price: 0, desc: 'Le ciel bleu et les bonbons de toujours.' },
-  { id: 'ardoise', name: 'Ardoise', price: 300, desc: 'Un tableau noir et des lettres à la craie de couleur.' },
-  { id: 'jardin', name: 'Jardin', price: 300, desc: 'Une prairie verte, des lettres comme des fleurs.' },
-  { id: 'nuit', name: 'Nuit étoilée', price: 400, desc: 'Un ciel de nuit, des bonbons qui brillent.' },
+  { id: 'ardoise', name: 'Ardoise', price: LW.SKINS.ardoise, desc: 'Un tableau noir et des lettres à la craie de couleur.' },
+  { id: 'jardin', name: 'Jardin', price: LW.SKINS.jardin, desc: 'Une prairie verte, des lettres comme des fleurs.' },
+  { id: 'nuit', name: 'Nuit étoilée', price: LW.SKINS.nuit, desc: 'Un ciel de nuit, des bonbons qui brillent.' },
   { id: 'or', name: 'Or', price: 0, plus: true, desc: 'Réservé à Liloword+ : des bonbons dorés.' }
 ];
 export function owns(id) { return id === 'bonbons' || !!state.owned[id] || (plusActive() && SKINS.find(s => s.id === id)); }

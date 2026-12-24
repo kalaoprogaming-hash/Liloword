@@ -378,3 +378,69 @@ export function foldPseudo(s) {
   x = x.replace(/[0134578@$€]/g, c => map[c] || c).replace(/[^a-z]/g, '');
   return x.replace(/(.)\1+/g, '$1');
 }
+
+/* ---------- boutique et plafonds : les mêmes chiffres pour l'appli et pour le serveur, qui vérifie chaque sauvegarde ---------- */
+export const CAPS = { hints: 15, plus: 9, lives: 5, bonbons: 10000000 };
+export const PRICES = { hint: 25, plus: 35, life: 20, lives: 60 };
+export const SKINS = { bonbons: 0, ardoise: 300, jardin: 300, nuit: 400, or: -1 };   // -1 : thème réservé à Liloword+
+const STAT_KEYS = ['words', 'hints', 'boosts', 'secs', 'wins', 'fails', 'dailies', 'gems', 'golds', 'rare', 'medals', 'courseBest', 'courses', 'duels',
+  'duelsWon', 'zen', 'reveals', 'chests', 'combos', 'bought'];
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const intOr = (x, lo, hi, d) => Number.isInteger(x) && x >= lo && x <= hi ? x : d;
+/* Sauvegarde envoyée par l'appli (bonus, bonbons, thèmes, réglages) : on garde ce qui est possible, on corrige le reste.
+   « bad » liste les valeurs impossibles sans modifier l'appli (plus d'indices que le plafond, thème jamais acheté…). */
+export function cleanSave(d, plus, now) {
+  const out = {}, bad = [];
+  if (!isObj(d)) return { save: out, bad: ['format'] };
+  const num = (k, hi) => {
+    if (d[k] === undefined) return;
+    const v = typeof d[k] === 'number' && Number.isFinite(d[k]) ? Math.round(d[k]) : NaN;
+    if (!(v >= 0 && v <= hi)) bad.push(k);
+    out[k] = v >= 0 ? Math.min(hi, v) : 0;
+  };
+  num('hints', CAPS.hints); num('plus', CAPS.plus); num('bonbons', CAPS.bonbons);
+  num('combo', 100000); num('bestCombo', 100000); num('bestStreak', 100000);
+  if (typeof d.invAt === 'number' && d.invAt > 0) out.invAt = Math.min(Math.round(d.invAt), now + 864e5);
+  if (d.lives !== undefined) {
+    const n = isObj(d.lives) ? d.lives.n : NaN;
+    if (!(typeof n === 'number' && n >= 0 && n <= CAPS.lives)) bad.push('lives');
+    out.lives = { n: Math.min(CAPS.lives, Math.max(0, Math.floor(Number(n)) || 0)), at: isObj(d.lives) && Number.isFinite(d.lives.at) ? Math.min(d.lives.at, now + 864e5) : 0 };
+  }
+  if (isObj(d.streak)) out.streak = { n: intOr(d.streak.n, 0, 100000, 0), last: intOr(d.streak.last, -100000, 100000, 0) };
+  if (isObj(d.chests)) { out.chests = {}; for (const k of Object.keys(d.chests).slice(0, 200)) if (/^\d{2,4}$/.test(k) && +k % 10 === 0 && +k <= 1000) out.chests[k] = 1; }
+  if (isObj(d.days)) {
+    out.days = {};
+    for (const k of Object.keys(d.days).sort().slice(-120)) {
+      const x = d.days[k];
+      if (!/^\d{4}-\d\d-\d\d$/.test(k) || !isObj(x)) continue;
+      const y = {};
+      if (x.m !== undefined) { const m = intOr(x.m, 1, MAX_COUPS, 0); if (!m) continue; y.m = m; }
+      if (x.s !== undefined) y.s = intOr(x.s, 0, 3, 0);
+      if (typeof x.p === 'number' && x.p >= 0) y.p = Math.min(Math.round(x.p), 7 * 86400);
+      if (typeof x.c === 'string') y.c = x.c.slice(0, 1200);
+      if (x.gave === true) y.gave = true;
+      out.days[k] = y;
+    }
+  }
+  if (isObj(d.stats)) { out.stats = {}; for (const k of STAT_KEYS) if (typeof d.stats[k] === 'number' && d.stats[k] >= 0) out.stats[k] = Math.min(1e9, Math.round(d.stats[k])); }
+  if (isObj(d.badges)) { out.badges = {}; for (const k of Object.keys(d.badges).slice(0, 100)) if (/^[a-z0-9]{1,12}$/.test(k) && Number.isFinite(d.badges[k])) out.badges[k] = d.badges[k]; }
+  if (isObj(d.owned)) {
+    out.owned = {};
+    for (const k of Object.keys(d.owned)) { if (SKINS[k] > 0) out.owned[k] = 1; else bad.push('owned:' + k.slice(0, 16)); }
+  }
+  if (isObj(d.seen) && JSON.stringify(d.seen).length <= 4000) out.seen = d.seen;
+  if (isObj(d.settings)) {
+    const s = d.settings.skin;
+    const ok = s === 'bonbons' || (SKINS[s] === -1 && plus) || (SKINS[s] > 0 && out.owned && out.owned[s]);
+    if (SKINS[s] > 0 && !ok) bad.push('skin');
+    out.settings = { skin: ok ? s : 'bonbons' };
+  }
+  if (isObj(d.md)) {
+    out.md = {};
+    for (const k of Object.keys(d.md).slice(0, 1000)) {
+      const m = d.md[k];
+      if (/^\d{1,4}$/.test(k) && +k >= 1 && +k <= 1000 && Array.isArray(m)) out.md[k] = [intOr(m[0], 0, 3, 0), m[1] ? 1 : 0];
+    }
+  }
+  return { save: out, bad };
+}

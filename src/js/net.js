@@ -1,7 +1,7 @@
 /* Liloword · serveur : compte invité automatique, connexion Supabase (chargée seulement quand elle sert), sauvegarde en ligne,
    parties envoyées et rejouées par le serveur, file d'attente hors connexion, statistiques anonymes et erreurs. */
 import { app, C, toast } from './util.js';
-import { state, persist, getId, setId, onPersist, trimDays } from './store.js';
+import { state, persist, getId, setId, onPersist, trimDays, applySettings } from './store.js';
 import { D } from './data.js';
 
 export const N = { skew: 0, session: null, player: null, hidden: false, netFail: false, me: null, plus: false, admin: false, vapid: null, refInfo: null, recovery: null };
@@ -88,8 +88,25 @@ export function sendSave(keepalive) {
   saveDirty = false;
   return api('save', { data: saveBlob() }, 10000, keepalive === true).then(r => {
     if (r.status !== 200) saveDirty = true;
-    else { state.synced = Date.now(); persist(false); }
+    else { if (r.fixed) applyFixed(r.fixed); state.synced = Date.now(); persist(false); }
     return r;
+  });
+}
+/* le serveur a corrigé une sauvegarde impossible (bonus au-delà du plafond, thème jamais acheté) : l'appli reprend sa version */
+function applyFixed(f) {
+  for (const k of ['hints', 'plus', 'bonbons']) if (typeof f[k] === 'number') state[k] = f[k];
+  if (f.lives && typeof f.lives.n === 'number') state.lives = { n: f.lives.n, at: +f.lives.at || 0 };
+  if (f.owned && typeof f.owned === 'object') state.owned = Object.assign({}, f.owned);
+  if (f.settings && typeof f.settings.skin === 'string' && state.settings.skin !== f.settings.skin) { state.settings.skin = f.settings.skin; applySettings(); }
+  state.invAt = Date.now();
+  if (app.refresh) app.refresh();
+}
+/* « déconnecter mes autres appareils » : les autres téléphones perdent leur jeton ; avec un compte, ses autres sessions aussi */
+export function logoutOthers() {
+  return api('logout_others', {}).then(r => {
+    if (r.status !== 200) return null;
+    const a = N.session ? loadAuth() : null;
+    return (a ? a.then(x => x.signOut({ scope: 'others' })).catch(() => null) : Promise.resolve()).then(() => r.gone || 0);
   });
 }
 

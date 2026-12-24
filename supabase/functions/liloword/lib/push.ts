@@ -1,6 +1,6 @@
 // Liloword · rappels (Web Push, RFC 8291 et 8292) : défi du jour, série en danger, vies pleines ; entretien de la base.
 // Les clés VAPID sont créées par la fonction elle-même et gardées dans la base (liloword.config) : elles ne passent nulle part ailleurs.
-import { sql, json, Body, config, setConfig, b64url, unb64url, intIn, randomBytes } from './core.ts';
+import { sql, json, Body, config, setConfig, b64url, unb64url, intIn, randomBytes, sameSecret, DEV } from './core.ts';
 import type { Who } from './auth.ts';
 import { today } from './game.ts';
 
@@ -60,9 +60,15 @@ export async function send(sub: any, msg: Record<string, unknown>): Promise<numb
 
 /* ---------- abonnements ---------- */
 const KINDS = ['jour', 'serie', 'vies'];
+/* le serveur n'envoie des rappels qu'aux services de notification des navigateurs (pas à une adresse choisie par le joueur) */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^push\.services\.mozilla\.com$/,
+  /^web\.push\.apple\.com$/, /^[a-z0-9.-]+\.push\.apple\.com$/, /^[a-z0-9.-]+\.notify\.windows\.com$/, ...(DEV ? [/^push\.test$/] : [])];
+export function pushHostOk(endpoint: string) {
+  try { const u = new URL(endpoint); return u.protocol === 'https:' && !u.port && !u.username && PUSH_HOSTS.some(r => r.test(u.hostname)); } catch { return false; }
+}
 export async function subscribe(req: Request, who: Who, b: Body) {
   const s = b.sub || {}, keys = s.keys || {};
-  if (typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 1000 || typeof keys.p256dh !== 'string'
+  if (typeof s.endpoint !== 'string' || !pushHostOk(s.endpoint) || s.endpoint.length > 1000 || typeof keys.p256dh !== 'string'
     || typeof keys.auth !== 'string' || keys.p256dh.length > 200 || keys.auth.length > 100) return json(req, 400, { error: 'abonnement invalide' });
   const hour = intIn(b.hour, 0, 23) ? b.hour : 18, tz = intIn(b.tz, -840, 840) ? b.tz : 0;
   const kinds = Array.isArray(b.kinds) ? b.kinds.filter((k: string) => KINDS.includes(k)) : KINDS;
@@ -85,12 +91,13 @@ export async function livesAt(req: Request, who: Who, b: Body) {
 /* ---------- minuteur (pg_cron toutes les 15 minutes) : rappels dus, puis entretien ---------- */
 export async function tick(req: Request) {
   const c = await config('cron');
-  if (!c || !c.token || req.headers.get('x-lilo-cron') !== c.token) return json(req, 403, { error: 'interdit' });
+  if (!c || typeof c.token !== 'string' || !(await sameSecret(req.headers.get('x-lilo-cron') || '', c.token))) return json(req, 403, { error: 'interdit' });
   const now = Date.now(), day = today();
   const subs = await sql`select s.*, exists (select 1 from liloword.daily x where x.pid = s.pid and x.day = ${day} and x.path is not null) as done
                          from liloword.push_subs s where s.failures < 5`;
   let sent = 0, gone = 0;
   for (const s of subs) {
+    if (!pushHostOk(s.endpoint)) { await sql`delete from liloword.push_subs where id = ${s.id}`; gone++; continue; }
     const hour = new Date(now + s.tz * 60000).getUTCHours(), kinds: string[] = s.kinds || [];
     let msg: Record<string, unknown> | null = null, field = '';
     if (kinds.includes('jour') && hour === s.hour && s.last_jour !== day && !s.done) {

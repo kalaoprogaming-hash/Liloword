@@ -9,6 +9,7 @@ import * as LW from '../../supabase/functions/_shared/engine.js';
 process.env.SUPABASE_DB_URL = process.env.PGURL || 'postgres://postgres@127.0.0.1:55433/postgres';
 process.env.SUPABASE_URL = 'https://test.local';
 process.env.SUPABASE_ANON_KEY = 'anon';
+process.env.LILO_DEV = '1';   // adresses locales et services de test acceptés (jamais en ligne)
 const ROOT = new URL('../../', import.meta.url).pathname;
 const db = postgres(process.env.SUPABASE_DB_URL, { max: 2, onnotice: () => {} });
 const sha = t => createHash('sha256').update(t, 'utf8').digest('hex');
@@ -34,8 +35,9 @@ const users = {}, pushed = [];
 const kp = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
 const jwk = { ...(await webcrypto.subtle.exportKey('jwk', kp.publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' };
 const b64 = o => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
-async function es256(sub, provider = 'email') {
-  const h = b64({ alg: 'ES256', kid: 'k1', typ: 'JWT' }), p = b64({ sub, exp: 4102444800, role: 'authenticated', app_metadata: { provider } });
+async function es256(sub, provider = 'email', extra = {}, kid = 'k1') {
+  const h = b64({ alg: 'ES256', kid, typ: 'JWT' }), p = b64({ sub, exp: 4102444800, role: 'authenticated', aud: 'authenticated', iss: 'https://test.local/auth/v1',
+    is_anonymous: false, app_metadata: { provider }, ...extra });
   const sig = Buffer.from(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, Buffer.from(h + '.' + p))).toString('base64url');
   return h + '.' + p + '.' + sig;
 }
@@ -251,19 +253,88 @@ ok(r.ok && r.entries.length === 1 && r.entries[0].parts[0].pos === 'nom' && /Mam
    'définition (Wiktionnaire) : ' + (r.entries && r.entries[0]?.parts[0].defs.join(' / ')));
 r = await call(null, { op: 'def', w: 'ZZZZ' }); ok(r.status === 404, 'définition : mot inconnu');
 
+// ---------- sécurité (les 20 protections) ----------
+async function raw(body, headers = {}) {
+  return H(new Request('https://test.local/functions/v1/liloword', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } }));
+}
+let x = await raw({ op: 'ping' }, { origin: 'https://evil.example' });
+ok(x.headers.get('access-control-allow-origin') !== 'https://evil.example' && x.headers.get('x-content-type-options') === 'nosniff' && x.headers.get('x-frame-options') === 'DENY'
+   && /max-age=/.test(x.headers.get('strict-transport-security') || ''), 'origine inconnue non autorisée ; en-têtes de sécurité (HTTPS imposé, pas de cadre, pas de devinette du type)');
+x = await raw('{"op":"ping","pad":"' + 'x'.repeat(250_000) + '"}'); ok(x.status === 413, 'requête de 250 Ko : refusée sans être gardée en mémoire');
+// codes de sauvegarde : HMAC avec le poivre du serveur ; un ancien code (SHA-256 simple) marche une fois, puis passe en HMAC
+const E1 = await guest();
+let rh = await db`select recovery_hash from liloword.accounts where pid = ${E1.pid}`;
+ok(rh[0].recovery_hash.startsWith('h1:') && !rh[0].recovery_hash.includes(sha(E1.recovery.replace(/-/g, ''))), 'code de sauvegarde gardé en HMAC avec un secret du serveur, pas en empreinte simple');
+const oldCode = 'ABCD1234EFGH';
+await db`update liloword.accounts set recovery_hash = ${sha(oldCode)} where pid = ${E1.pid}`;
+r = await call(null, { op: 'restore', code: oldCode }, '7.7.7.1'); ok(r.ok && r.pid === E1.pid, 'ancien code (avant le secret) : accepté');
+rh = await db`select recovery_hash from liloword.accounts where pid = ${E1.pid}`; ok(rh[0].recovery_hash.startsWith('h1:'), '… puis gardé en HMAC');
+// adresse du joueur : celle donnée par Cloudflare, pas celle qu'il écrit lui-même
+await call(null, { op: 'restore', code: 'ZZZZ-ZZZZ-ZZZZ' }, '6.6.6.6', { 'cf-connecting-ip': '5.5.5.5' });
+const rl = await db`select key from liloword.ratelimit where key in ('restore:5.5.5.5', 'restore:6.6.6.6')`;
+ok(rl.length === 1 && rl[0].key === 'restore:5.5.5.5', 'essais comptés sur l’adresse donnée par Cloudflare : une fausse adresse ne sert à rien');
+await db`insert into liloword.ratelimit (key, win, n) values ('restore:tous', ${Math.floor(Date.now() / 1000 / 3600) * 3600}, 2000) on conflict (key, win) do update set n = 2000`;
+r = await call(null, { op: 'restore', code: 'ZZZZ-ZZZZ-ZZZZ' }, '8.8.8.8'); ok(r.status === 429, 'au-delà de 2 000 essais par heure en tout : refusé, quelle que soit l’adresse');
+await db`delete from liloword.ratelimit where key = 'restore:tous'`;
+// jetons de connexion : audience, émetteur, session anonyme, clé inconnue
+const calls0 = userCalls;
+r = await call({ jwt: await es256(uid, 'email', { is_anonymous: true }) }, { op: 'me' }); ok(r.status === 401, 'session anonyme Supabase : pas un vrai compte');
+r = await call({ jwt: await es256(uid, 'email', { aud: 'autre' }) }, { op: 'me' }); ok(r.status === 401, 'jeton pour une autre audience : refusé');
+r = await call({ jwt: await es256(uid, 'email', { iss: 'https://ailleurs.example/' }) }, { op: 'me' }); ok(r.status === 401, 'jeton d’un autre émetteur : refusé');
+r = await call({ jwt: await es256(uid, 'email', {}, 'inconnue') }, { op: 'me' }); ok(r.status === 401 && userCalls === calls0, 'clé inconnue : refusé, sans appel au serveur d’authentification');
+// appareils : déconnecter les autres
+const nc = (await call(A2, { op: 'recovery' })).recovery;
+r = await call(null, { op: 'restore', code: nc }, '7.7.7.2'); const A3 = { pid: A.pid, token: r.token };
+r = await call(null, { op: 'restore', code: nc }, '7.7.7.3'); const A4 = { pid: A.pid, token: r.token };
+r = await call(A3, { op: 'me' }); ok(r.status === 200 && r.devices >= 2, `appareils du compte : ${r.devices}`);
+r = await call(A3, { op: 'logout_others' }); ok(r.ok && r.gone >= 1, `déconnecter mes autres appareils : ${r.gone} déconnecté(s)`);
+r = await call(A4, { op: 'me' }); ok(r.status === 401, 'l’autre appareil a perdu l’accès');
+r = await call(A3, { op: 'me' }); ok(r.status === 200 && r.devices === 1, 'cet appareil garde l’accès');
+// sauvegarde : prix et plafonds vérifiés par le serveur
+r = await call(C, { op: 'save', data: { hints: 3, plus: 1, bonbons: 80, lives: { n: 5, at: Date.now() }, owned: { ardoise: 1 }, settings: { skin: 'ardoise' } } });
+ok(r.ok && !r.fixed, 'sauvegarde normale : acceptée telle quelle');
+const sus0 = await db`select coalesce((select n from liloword.suspects where pid = ${C.pid}), 0)::int as n`;
+r = await call(C, { op: 'save', data: { hints: 999, plus: 3, bonbons: 80, lives: { n: 40 }, owned: { ardoise: 1, or: 1, licorne: 1 }, settings: { skin: 'or' } } });
+ok(r.ok && r.fixed && r.fixed.hints === 15 && r.fixed.lives.n === 5 && Object.keys(r.fixed.owned).join() === 'ardoise' && r.fixed.settings.skin === 'bonbons',
+   'sauvegarde trafiquée (999 indices, 40 vies, thèmes jamais achetés) : corrigée par le serveur');
+const sv = await db`select data from liloword.saves where pid = ${C.pid}`; ok(sv[0].data.hints === 15 && !sv[0].data.owned.or, 'c’est la version corrigée qui est gardée en ligne');
+const fInv = await db`select count(*)::int as n from liloword.flags where pid = ${C.pid} and kind = 'inventaire'`;
+const sus1 = await db`select coalesce((select n from liloword.suspects where pid = ${C.pid}), 0)::int as n`;
+ok(fInv[0].n === 1 && sus1[0].n === sus0[0].n, 'alerte notée pour l’administration (sans écarter le joueur des classements)');
+// rappels : seulement vers les services de notification des navigateurs
+let bad = 0;
+for (const e of ['https://evil.example/x', 'http://push.test/abc', 'https://push.test:8443/abc', 'https://user@push.test/abc', 'https://169.254.169.254/latest'])
+  if ((await call(A3, { op: 'push_on', sub: { ...sub, endpoint: e }, hour: 9, tz: 0 })).status === 400) bad++;
+ok(bad === 5, `adresses de rappel hors des services de notification : ${bad}/5 refusées (pas de requête vers une adresse choisie par le joueur)`);
+r = await call(null, { op: 'tick' }, '1.2.3.4', { 'x-lilo-cron': 'secret-minuteuR' }); ok(r.status === 403, 'minuteur : un jeton presque juste est refusé');
+// injections : les valeurs passent toujours en paramètres, jamais dans le texte des requêtes
+r = await call(C, { op: 'pseudo', pseudo: "x'); drop table liloword.accounts; --" }); ok(r.status === 400, 'pseudo avec du SQL : refusé');
+r = await call(C, { op: 'report', pseudo: "' or 1=1 --", reason: 'test' }); ok(r.status === 404, 'signalement avec du SQL : aucun joueur trouvé');
+r = await get('op=duel&code=' + encodeURIComponent("' OR '1'='1")); ok(r.status === 400, 'code de duel avec du SQL : refusé');
+const still = await db`select count(*)::int as n from liloword.accounts`; ok(still[0].n > 5, 'la table des comptes est intacte');
+
 // ---------- classements réservés aux comptes ----------
 await db`insert into liloword.config (key, value) values ('rank_mode', '"comptes"') on conflict (key) do update set value = excluded.value`;
 await new Promise(res => setTimeout(res, 61_000 * 0));
-// ---------- administration ----------
-r = await call(A2, { op: 'admin', action: 'stats' }); ok(r.status === 403, 'administration : refusée aux joueurs');
+// ---------- administration : réservée aux comptes « admin » connectés (jamais avec un simple jeton d'invité) ----------
+r = await call(A3, { op: 'admin', action: 'stats' }); ok(r.status === 403, 'administration : refusée aux joueurs');
 await db`update liloword.accounts set admin = true where pid = ${A.pid}`;
-r = await call(A2, { op: 'admin', action: 'stats' }); ok(r.ok && r.accounts.total >= 10 && r.misc.messages === 1, `tableau de bord : ${r.accounts?.total} comptes`);
-r = await call(A2, { op: 'admin', action: 'flags' }); ok(r.ok && r.rows.some(x => x.pseudo === 'Robot'), 'alertes anti-triche');
-r = await call(A2, { op: 'admin', action: 'clear', pseudo: 'Robot' }); ok(r.ok, 'réintégrer le robot');
+r = await call(A3, { op: 'admin', action: 'stats' }); ok(r.status === 403, 'administration : refusée à un compte admin resté invité (code de sauvegarde, jeton)');
+await db`update liloword.accounts set admin = false where pid = ${A.pid}`;
+await db`update liloword.accounts set admin = true where pid = ${D.pid}`;
+const ADM = { jwt };
+r = await call(ADM, { op: 'admin', action: 'stats' }); ok(r.ok && r.accounts.total >= 10 && r.misc.messages === 1, `tableau de bord (compte connecté) : ${r.accounts?.total} comptes`);
+r = await call(ADM, { op: 'admin', action: 'flags' }); ok(r.ok && r.rows.some(x => x.pseudo === 'Robot'), 'alertes anti-triche');
+r = await call(ADM, { op: 'admin', action: 'clear', pseudo: 'Robot' }); ok(r.ok, 'réintégrer le robot');
 r = await call(R, { op: 'top', board: 'etoiles' }); ok(r.mine && !r.mine.hidden, 'réintégré : de nouveau visible');
-r = await call(A2, { op: 'admin', action: 'plus', pseudo: 'Bravo', days: 30 }); ok(r.ok && new Date(r.until) > new Date(), 'Liloword+ activé pour 30 jours');
+r = await call(ADM, { op: 'admin', action: 'plus', pseudo: 'Bravo', days: 30, amount: 1000, ref: 'MP241224.1234.A56789' }); ok(r.ok && new Date(r.until) > new Date(), 'Liloword+ activé pour 30 jours');
+r = await call(ADM, { op: 'admin', action: 'plus', pseudo: 'Bravo', days: 30, amount: -5 }); ok(r.status === 400, 'paiement : montant négatif refusé');
 r = await call(B, { op: 'me' }); ok(r.plus === true, 'le joueur voit Liloword+');
-r = await call(A2, { op: 'admin', action: 'export' }); ok(r.ok && Array.isArray(r.data.levels) && !JSON.stringify(r.data).includes(sha(A2.token)), 'export de la base, sans les empreintes de jetons');
+r = await call(ADM, { op: 'admin', action: 'payments' }); ok(r.ok && r.rows.length === 1 && r.rows[0].amount === 1000 && r.rows[0].currency === 'XAF' && r.rows[0].ref === 'MP241224.1234.A56789', 'paiement noté par le serveur : 1 000 FCFA et la référence du reçu');
+r = await call(ADM, { op: 'admin', action: 'log' }); ok(r.ok && ['clear', 'plus'].every(a => r.rows.some(x => x.action === a)), 'journal de l’administration : chaque action notée');
+r = await call(ADM, { op: 'admin', action: 'export' });
+ok(r.ok && Array.isArray(r.data.levels) && !JSON.stringify(r.data).includes(sha(A3.token)) && r.data.config.every(x => !['pepper', 'cron', 'vapid'].includes(x.key) || x.value === '(secret)')
+   && r.data.push_subs.every(x => !('p256dh' in x) && !('auth' in x)), 'export de la base, sans les empreintes de jetons ni les secrets du serveur');
 
 // ---------- suppression ----------
 await call(B, { op: 'ev', items: [['open', 1]] });

@@ -9,6 +9,9 @@ import * as S from './screens.js';
 import { levelInfo } from './tutorial.js';
 import { initExtras } from './extras.js';
 
+/* jamais affichée dans le cadre d'un autre site (piège à clics) : cachée, et la page tente de reprendre toute la fenêtre */
+if (window.top !== window.self) { document.documentElement.hidden = true; try { window.top.location.replace(location.href); } catch (e) { /* bloqué : elle reste cachée */ } }
+
 C.version = C.version || '';
 /* ================= navigation ================= */
 const SCREENS = { accueil: 's-home', niveaux: 's-levels', jeu: 's-game', classement: 's-ranks', compte: 's-account', profil: 's-profile',
@@ -267,8 +270,8 @@ function init() {
     toast('Impossible de charger le jeu. Vérifie ta connexion, puis recharge la page.', 'bad', 0, { label: 'Recharger', run: () => location.reload() });
   });
 }
-/* accès en lecture pour les tests automatiques */
-self.LILOAPP = { game: () => GM.G, state: () => state, dict: () => D.dict, data: () => D.levels, common: () => D.common, solution: (from, g, avoid) => solution(from, g, avoid),
+/* accès pour les tests automatiques : seulement dans la version de test (node tools/build.mjs --test), jamais dans le site publié */
+if (__TEST__) self.LILOAPP = { game: () => GM.G, state: () => state, dict: () => D.dict, data: () => D.levels, common: () => D.common, solution: (from, g, avoid) => solution(from, g, avoid),
   screen: () => current, lives: () => E.lives().n, nextLife: E.nextLifeMs, elapsed: GM.elapsed, skew: () => N.skew, lastShare: () => GM.lastShare, course: () => GM.R, net: () => N, startLevel: n => GM.startLevel(n, true) };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 void setText; void mmss; void levelsDone; void api;

@@ -607,7 +607,7 @@ function openFail(g) {
         icon('i-plus3'), el('span', null, g.timeUp ? 'Rallonge : +30 secondes' : 'Rallonge : +3 coups', el('small', null, 'Tu en as ' + state.plus + '. Ta vie est rendue.'))));
     } else {
       sh.append(el('button', { type: 'button', class: 'btn boost', onclick: () => { closeModal(); app.go('boutique'); } }, icon('i-shop'),
-        el('span', null, 'Acheter une rallonge', el('small', null, '35 bonbons · tu en as ' + state.bonbons))));
+        el('span', null, 'Acheter une rallonge', el('small', null, E.SHOP[1].price + ' bonbons · tu en as ' + state.bonbons))));
     }
     if (app.adReady && app.adReady() && !E.plusActive()) sh.append(el('button', { type: 'button', class: 'btn small', onclick: () => app.watchAd('rallonge', ok => { if (ok) { state.plus++; closeModal(); useBoost(); } }) }, icon('i-play'), 'Regarder une vidéo : une rallonge'));
     sh.append(livesLine());
@@ -853,7 +853,7 @@ export function openDef(w) {
           box.append(el('p', { class: 'pos' }, p.pos));
           box.append(el('ol', null, p.defs.map(d => el('li', null, d))));
         }
-        box.append(el('p', { class: 'muted small' }, 'Source : ', el('a', { href: e.url, target: '_blank', rel: 'noopener' }, 'Wiktionnaire'), ', licence ',
+        box.append(el('p', { class: 'muted small' }, 'Source : ', el('a', { href: /^https:\/\/fr\.wiktionary\.org\/wiki\//.test(e.url) ? e.url : 'https://fr.wiktionary.org/', target: '_blank', rel: 'noopener noreferrer' }, 'Wiktionnaire'), ', licence ',
           el('a', { href: 'https://creativecommons.org/licenses/by-sa/4.0/deed.fr', target: '_blank', rel: 'noopener license' }, 'CC BY-SA 4.0'), ' (texte simplifié).'));
       }
     };

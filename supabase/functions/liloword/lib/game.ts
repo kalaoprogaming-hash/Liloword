@@ -5,7 +5,7 @@
 import * as LW from '../../_shared/engine.js';
 import { BANNED } from '../config.js';
 import { sql, json, Body, secsOf, intIn, code, newSeed, config, randomBytes } from './core.ts';
-import type { Who } from './auth.ts';
+import { devices, type Who } from './auth.ts';
 import type { Data } from './data.ts';
 import { leaguePoints, referral, giftsOf } from './social.ts';
 
@@ -55,17 +55,24 @@ export async function setPseudo(req: Request, who: Who, b: Body) {
   }
   return json(req, 200, { ok: true, pseudo });
 }
+/* sauvegarde des bonus, bonbons et thèmes : vérifiée avec les prix et plafonds du serveur (les mêmes que l'appli) ;
+   une valeur impossible est corrigée, notée pour l'administration, et l'appli reçoit la version corrigée */
 export async function save(req: Request, who: Who, b: Body) {
   const txt = JSON.stringify(b.data ?? null);
   if (!b.data || typeof b.data !== 'object' || Array.isArray(b.data) || txt.length > 65536) return json(req, 400, { error: 'sauvegarde invalide' });
-  await sql`insert into liloword.saves (pid, data) values (${who.pid}, ${sql.json(b.data)})
+  const c = LW.cleanSave(b.data, who.plus, Date.now());
+  await sql`insert into liloword.saves (pid, data) values (${who.pid}, ${sql.json(c.save)})
             on conflict (pid) do update set data = excluded.data, updated_at = now()`;
-  return json(req, 200, { ok: true });
+  if (!c.bad.length) return json(req, 200, { ok: true });
+  await flag(who.pid, 'inventaire', 'sauvegarde corrigée : ' + c.bad.join(', '), false);
+  return json(req, 200, { ok: true, fixed: c.save });
 }
 
 /* ---------- anti-triche ---------- */
-export async function flag(pid: string, kind: string, detail: string) {
+/* « count » : l'alerte compte pour écarter des classements (parties) ; sinon elle est seulement montrée à l'administration */
+export async function flag(pid: string, kind: string, detail: string, count = true) {
   await sql`insert into liloword.flags (pid, kind, detail) values (${pid}, ${kind}, ${detail.slice(0, 300)})`;
+  if (!count) return;
   await sql`insert into liloword.suspects (pid, n) values (${pid}, 1)
             on conflict (pid) do update set n = least(liloword.suspects.n + 1, 32000), updated_at = now()`;
 }
@@ -97,10 +104,10 @@ export async function me(req: Request, who: Who) {
   if (who.merged) await totals(who.pid);
   return json(req, 200, {
     pid: who.pid, seed: who.seed, guest: who.guest, merged: !!who.merged, admin: who.admin, plus: who.plus,
-    player: p ? { pseudo: p.pseudo } : null, save: s ? s.data : null, hidden: await hidden(who.pid),
+    player: p ? { pseudo: p.pseudo } : null, save: s ? LW.cleanSave(s.data, who.plus, Date.now()).save : null, hidden: await hidden(who.pid),
     levels: lv.map((r: any) => [r.level, r.path, r.stars, r.chain, r.secs, r.log || r.chain, r.gem, r.vi]),
     reveals: Object.fromEntries(rv.map((r: any) => [r.level, r.n])),
-    ref: { code: who.refCode, invited: inv.n, rewarded: inv.ok }, gifts: await giftsOf(who.pid),
+    ref: { code: who.refCode, invited: inv.n, rewarded: inv.ok }, gifts: await giftsOf(who.pid), devices: await devices(who.pid),
     vapid: (await config('vapid'))?.public || null, rankMode: await rankMode()
   });
 }

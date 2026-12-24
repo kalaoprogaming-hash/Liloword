@@ -1,10 +1,10 @@
 // Liloword · fonction serveur : comptes (invités ou Supabase), progression, parties rejouées coup par coup (même moteur que
 // l'appli), défi du jour secret, Course, Duel, ligues, parrainage, notifications, définitions, statistiques et administration.
 // Données dans le schéma privé « liloword » (projet Supabase partagé avec Kalword), lu par connexion Postgres directe.
-import { sql, json, Body, tooMany, limited, ipOf, cors } from './lib/core.ts';
+import { sql, json, Body, tooMany, limited, ipOf, cors, readBody } from './lib/core.ts';
 import { FILES } from './config.js';
 import { data } from './lib/data.ts';
-import { identify, newGuest, restore, newRecovery } from './lib/auth.ts';
+import { identify, newGuest, restore, newRecovery, logoutOthers } from './lib/auth.ts';
 import * as game from './lib/game.ts';
 import * as social from './lib/social.ts';
 import * as push from './lib/push.ts';
@@ -23,8 +23,8 @@ Deno.serve(async (req: Request) => {
       day: Number.isInteger(day) && q.has('day') ? day : undefined };
     if (!GETS.includes(b.op)) return json(req, 405, { error: 'POST attendu' });
   } else if (req.method === 'POST') {
-    const t = await req.text();
-    if (t.length > 200_000) return json(req, 413, { error: 'trop volumineux' });
+    const t = await readBody(req);
+    if (t === null) return json(req, 413, { error: 'trop volumineux' });
     try { b = JSON.parse(t || '{}'); } catch { return json(req, 400, { error: 'JSON invalide' }); }
     if (!b || typeof b !== 'object') b = {};
   } else return json(req, 405, { error: 'POST attendu' });
@@ -39,7 +39,8 @@ Deno.serve(async (req: Request) => {
       return json(req, 200, { ok: true, ...(await newGuest(b)) });
     }
     if (op === 'restore') {
-      if (await limited('restore:' + ip, 10, 3600)) return json(req, 429, { error: 'trop d’essais : réessaie dans une heure' });
+      // 10 essais par heure et par réseau, et 2 000 par heure en tout (même avec beaucoup d'adresses, deviner un code reste impossible)
+      if (await limited('restore:' + ip, 10, 3600) || await limited('restore:tous', 2000, 3600)) return json(req, 429, { error: 'trop d’essais : réessaie dans une heure' });
       const r = await restore(b.code);
       return r ? json(req, 200, { ok: true, ...r }) : json(req, 404, { error: 'Code inconnu.' });
     }
@@ -76,6 +77,7 @@ Deno.serve(async (req: Request) => {
       case 'claim': return await social.claim(req, who, b);
       case 'report': return await social.report(req, who, b);
       case 'recovery': return json(req, 200, { ok: true, recovery: await newRecovery(who.pid) });
+      case 'logout_others': return json(req, 200, { ok: true, gone: await logoutOthers(who) });
       case 'push_on': return await push.subscribe(req, who, b);
       case 'push_off': return await push.unsubscribe(req, who, b);
       case 'push_lives': return await push.livesAt(req, who, b);

@@ -1,10 +1,15 @@
 // Liloword · administration (page admin.html) : tableau de bord, alertes anti-triche, signalements, messages,
-// Liloword+, réglages et export de la base. Réservé aux comptes marqués « admin » dans liloword.accounts.
+// Liloword+, réglages et export de la base. Réservé aux comptes marqués « admin » dans liloword.accounts, et connectés
+// (e-mail, Google, Facebook) : un code de sauvegarde ou un jeton d'invité ne suffit jamais. Chaque action est notée (liloword.admin_log).
 import { sql, json, Body, intIn, isUuid, setConfig, config } from './core.ts';
 import type { Who } from './auth.ts';
 
 const TABLES = ['accounts', 'players', 'saves', 'levels', 'reveals', 'totals', 'daily', 'days', 'course', 'duels', 'duel_results', 'league',
-  'gifts', 'reports', 'messages', 'flags', 'suspects', 'push_subs', 'config', 'events', 'errors'];
+  'gifts', 'reports', 'messages', 'flags', 'suspects', 'push_subs', 'config', 'events', 'errors', 'payments', 'admin_log'];
+const WRITES = ['clear', 'report_done', 'message_done', 'plus', 'gift', 'config', 'export'];
+async function log(who: Who, action: string, detail: Record<string, unknown>) {
+  await sql`insert into liloword.admin_log (pid, action, detail) values (${who.pid}, ${action}, ${sql.json(detail)})`;
+}
 
 async function pidOf(b: Body): Promise<string | null> {
   if (isUuid(b.pid)) return b.pid;
@@ -16,7 +21,12 @@ async function pidOf(b: Body): Promise<string | null> {
 }
 
 export async function admin(req: Request, who: Who, b: Body) {
-  if (!who.admin) return json(req, 403, { error: 'réservé à l’administration' });
+  if (!who.admin || !who.uid) return json(req, 403, { error: 'réservé à l’administration (compte connecté)' });
+  if (WRITES.includes(b.action)) {
+    const d: Record<string, unknown> = {};
+    for (const k of ['pid', 'pseudo', 'id', 'days', 'amount', 'ref', 'key', 'value', 'bonbons', 'hints', 'plusN', 'rename']) if (b[k] !== undefined) d[k] = typeof b[k] === 'string' ? b[k].slice(0, 80) : b[k];
+    await log(who, b.action, d);
+  }
   switch (b.action) {
     case 'stats': {
       const [acc] = await sql`select count(*)::int as total, count(*) filter (where user_id is null)::int as guests,
@@ -85,13 +95,27 @@ export async function admin(req: Request, who: Who, b: Body) {
       await sql`update liloword.messages set handled = true where id = ${b.id}`;
       return json(req, 200, { ok: true });
     }
-    case 'plus': {   // Liloword+ (après un paiement Mobile Money reçu)
+    case 'plus': {   // Liloword+ après un paiement Mobile Money reçu : montant et référence du reçu notés par le serveur (jamais par l'appli du joueur)
       const pid = await pidOf(b);
       if (!pid || !intIn(b.days, -3650, 3650)) return json(req, 400, { error: 'joueur ou durée invalide' });
+      const amount = b.amount === undefined || b.amount === null || b.amount === '' ? null : Number(b.amount);
+      if (amount !== null && !intIn(amount, 0, 10_000_000)) return json(req, 400, { error: 'montant invalide (en FCFA, nombre entier)' });
+      const ref = typeof b.ref === 'string' ? b.ref.trim().slice(0, 80) : '';
       const [r] = await sql`update liloword.accounts set plus_until = greatest(coalesce(plus_until, now()), now()) + make_interval(days => ${b.days})
                             where pid = ${pid} returning plus_until`;
+      await sql`insert into liloword.payments (pid, days, amount, currency, ref, by_pid) values (${pid}, ${b.days}, ${amount}, 'XAF', ${ref || null}, ${who.pid})`;
       await sql`insert into liloword.gifts (pid, kind, payload) values (${pid}, 'plus', ${sql.json({ why: 'Liloword+ activé', days: b.days })})`;
       return json(req, 200, { ok: true, until: r.plus_until });
+    }
+    case 'payments': {
+      const rows = await sql`select y.id::int as id, y.at, y.days, y.amount, y.currency, y.ref, p.pseudo from liloword.payments y
+                             left join liloword.players p on p.pid = y.pid order by y.at desc limit 100`;
+      return json(req, 200, { ok: true, rows });
+    }
+    case 'log': {
+      const rows = await sql`select l.id::int as id, l.at, l.action, l.detail, p.pseudo from liloword.admin_log l left join liloword.players p on p.pid = l.pid
+                             order by l.at desc limit 100`;
+      return json(req, 200, { ok: true, rows });
     }
     case 'gift': {
       const pid = await pidOf(b);
@@ -125,7 +149,8 @@ export async function admin(req: Request, who: Who, b: Body) {
         if (t === 'events' || t === 'errors') { out[t] = (await sql`select count(*)::int as n from ${sql('liloword.' + t)}`)[0]; continue; }
         const rows = t === 'accounts'
           ? await sql`select pid, user_id, seed, ref_code, referred_by, ref_paid, plus_until, admin, created_at, seen_at from liloword.accounts`
-          : t === 'config' ? await sql`select key, case when key in ('vapid', 'cron') then '"(secret)"'::jsonb else value end as value from liloword.config`
+          : t === 'config' ? await sql`select key, case when key in ('vapid', 'cron', 'pepper', 'daily_seed') then '"(secret)"'::jsonb else value end as value from liloword.config`
+          : t === 'push_subs' ? await sql`select id, pid, hour, tz, kinds, created_at from liloword.push_subs`
           : await sql`select * from ${sql('liloword.' + t)}`;
         out[t] = rows;
       }

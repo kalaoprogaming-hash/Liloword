@@ -1,8 +1,9 @@
 // Liloword · qui joue ? Un compte invité (jeton gardé sur le téléphone, sans e-mail), ou un compte Supabase
 // (e-mail, Google, Facebook) ; à la première connexion, l'invité devient ce compte (rien n'est perdu).
-import { sql, SUPABASE_URL, ANON, sha256, token, code, newSeed, isUuid, unb64url, intIn, normCode } from './core.ts';
+import { sql, SUPABASE_URL, ANON, sha256, hmac, token, code, newSeed, isUuid, unb64url, intIn, normCode } from './core.ts';
 
-export type Who = { pid: string; uid: string | null; seed: number; admin: boolean; plus: boolean; refCode: string; guest: boolean; merged?: boolean };
+export type Who = { pid: string; uid: string | null; seed: number; admin: boolean; plus: boolean; refCode: string; guest: boolean; merged?: boolean;
+  device?: string };   // device : empreinte du jeton de ce téléphone
 
 /* ---------- jetons Supabase : vérifiés sur place avec les clés publiques (JWKS), sinon auprès du serveur d'authentification ---------- */
 let keys: { list: any[]; until: number } = { list: [], until: 0 };
@@ -25,6 +26,10 @@ export async function userOf(req: Request): Promise<string | null> {
   let head: any, body: any;
   try { const p = jwt.split('.'); head = part(p[0]); body = part(p[1]); } catch { return null; }
   if (!body || typeof body.exp !== 'number' || body.exp * 1000 < Date.now()) return null;
+  // un vrai compte connecté de ce projet : audience « authenticated », émis par son serveur d'authentification, pas une session anonyme
+  const aud = Array.isArray(body.aud) ? body.aud : [body.aud];
+  if (!aud.includes('authenticated') || body.is_anonymous === true) return null;
+  if (body.iss !== undefined && (typeof body.iss !== 'string' || !body.iss.endsWith('/auth/v1'))) return null;
   if (head && (head.alg === 'ES256' || head.alg === 'RS256') && head.kid) {
     const jwk = (await jwks()).find((k: any) => k.kid === head.kid);
     if (jwk) {
@@ -42,7 +47,8 @@ export async function userOf(req: Request): Promise<string | null> {
       } catch { return null; }
     }
   }
-  // clé partagée (ancien système) : on demande au serveur d'authentification, réponse gardée 5 minutes
+  // clé partagée (ancien système, HS256 seulement) : on demande au serveur d'authentification, réponse gardée 5 minutes
+  if (!head || head.alg !== 'HS256') return null;
   const hit = viaServer.get(jwt);
   if (hit && hit.until > Date.now()) return hit.uid;
   const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { authorization: 'Bearer ' + jwt, apikey: ANON } });
@@ -89,19 +95,23 @@ async function addToken(pid: string) {
 }
 export async function newGuest(b: Record<string, unknown>) {
   const rc = code(12);
-  const r = await create({ recoveryHash: await sha256(rc), seed: b.seed, ref: b.ref });
+  const r = await create({ recoveryHash: await hmac(rc), seed: b.seed, ref: b.ref });
   return { pid: r.pid, token: await addToken(r.pid), recovery: rc.replace(/(.{4})(?=.)/g, '$1-'), seed: r.seed, refCode: r.ref_code };
 }
 /* code de sauvegarde : un nouveau jeton pour ce téléphone ; les autres téléphones du joueur gardent le leur */
 export async function restore(c: unknown) {
   const rc = normCode(c);
   if (rc.length !== 12) return null;
-  const [r] = await sql`select pid, seed, user_id from liloword.accounts where recovery_hash = ${await sha256(rc)}`;
+  const h = await hmac(rc);
+  let [r] = await sql`select pid, seed, user_id from liloword.accounts where recovery_hash = ${h}`;
+  if (!r) {   // ancien code (empreinte SHA-256 simple, avant le poivre) : accepté une fois, puis gardé en HMAC
+    [r] = await sql`update liloword.accounts set recovery_hash = ${h} where recovery_hash = ${await sha256(rc)} returning pid, seed, user_id`;
+  }
   return r ? { pid: r.pid, token: await addToken(r.pid), seed: r.seed, linked: !!r.user_id } : null;
 }
 export async function newRecovery(pid: string) {
   const rc = code(12);
-  await sql`update liloword.accounts set recovery_hash = ${await sha256(rc)} where pid = ${pid}`;
+  await sql`update liloword.accounts set recovery_hash = ${await hmac(rc)} where pid = ${pid}`;
   return rc.replace(/(.{4})(?=.)/g, '$1-');
 }
 
@@ -110,9 +120,10 @@ async function guestOf(req: Request) {
   const m = /^([0-9a-f-]{36})\.([\w-]{43})$/.exec(h);
   if (!m || !isUuid(m[1])) return null;
   // le jeton suffit (256 bits) ; l'identifiant qui l'accompagne peut être ancien après une fusion de comptes
-  const [r] = await sql`select a.*, t.used_at as token_used from liloword.tokens t join liloword.accounts a on a.pid = t.pid where t.hash = ${await sha256(m[2])}`;
-  if (r && Date.now() - new Date(r.token_used).getTime() > 864e5) await sql`update liloword.tokens set used_at = now() where hash = ${await sha256(m[2])}`;
-  return r || null;
+  const th = await sha256(m[2]);
+  const [r] = await sql`select a.*, t.used_at as token_used from liloword.tokens t join liloword.accounts a on a.pid = t.pid where t.hash = ${th}`;
+  if (r && Date.now() - new Date(r.token_used).getTime() > 864e5) await sql`update liloword.tokens set used_at = now() where hash = ${th}`;
+  return r ? { ...r, device: th } : null;
 }
 
 /* fusion d'un invité dans un compte existant (même joueur sur un nouveau téléphone, déjà connecté ailleurs) */
@@ -163,6 +174,19 @@ export async function identify(req: Request, b: Record<string, unknown>): Promis
       who = row(r);
     } else who = row(await create({ uid, seed: b.seed, ref: b.ref }));
   } else if (g) who = row(g);
+  if (who && g) who.device = g.device;
   if (who) await sql`update liloword.accounts set seen_at = now() where pid = ${who.pid} and seen_at < now() - interval '10 minutes'`;
   return who;
+}
+
+/* appareils du compte : combien, et « déconnecter les autres » (téléphone perdu, code de sauvegarde vu par quelqu'un) */
+export async function devices(pid: string) {
+  const [r] = await sql`select count(*)::int as n from liloword.tokens where pid = ${pid}`;
+  return r.n;
+}
+export async function logoutOthers(who: Who) {
+  const gone = who.device
+    ? await sql`delete from liloword.tokens where pid = ${who.pid} and hash <> ${who.device} returning hash`
+    : await sql`delete from liloword.tokens where pid = ${who.pid} returning hash`;
+  return gone.length;
 }
