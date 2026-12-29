@@ -11,7 +11,7 @@
     "types": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@supabase/auth-js": "2.120.1"
+    "@supabase/auth-js": "2.121.0"
   },
   "devDependencies": {
     "axe-core": "4.14.1",
